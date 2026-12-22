@@ -1,0 +1,107 @@
+---
+title: "Compute multipliers: factorizing the pretraining search space"
+description: "Connecting OpenAI's and Anthropic's late-2026 disclosures on pretraining loss curves and compute multipliers, and outlining an empirical study on factorizing pretraining axes across public checkpoints."
+date: 2026-12-22
+lang: en
+topic: Theory
+cover: ./cover.png
+coverCaption: "Power-law loss curves L(C) = E + A(MC)^(-α) in log-compute space for M = 1×, 2×, 4×, and 8× (illustration). Three 2× compute multipliers shift the curve left by equal intervals toward the entropy floor E; dots mark equal-loss checkpoints."
+tldr: "Late-2026 essays from OpenAI and Anthropic highlight how algorithmic compute multipliers—improvements that reach the same pretraining loss with fewer FLOPs—now drive much of frontier progress and can be discovered at small scale. This note formalizes the hypothesis that effective compute multipliers approximately factorize across five pretraining axes (data, tokenizer, architecture, optimizer, and scaling), enabling decoupled small-scale search, and outlines an ongoing empirical study mining public checkpoints to test where that factorization holds."
+numbered: true
+bibtex: |
+  @misc{yang2026computemultipliers,
+    title  = {Compute Multipliers: Factorizing the Pretraining Search Space},
+    author = {Yang, Chengcao},
+    year   = {2026},
+    url    = {https://mythosad.github.io/posts/compute-multipliers/}
+  }
+---
+
+## Three disclosures point to the same quantity
+
+Over late 2026, frontier labs published three essays that fit together as a single narrative about how pretraining progress is measured and accelerated:
+
+1. **OpenAI — *Perplexity and Intelligence*** [@pachocki2026perplexity] (November 22, 2026): Chief Scientist Jakub Pachocki disclosed OpenAI's base-model log-perplexity curve on its internal codebase, falling from GPT-3.5 (around 0.99) and GPT-4 (around 0.91) to below 0.8 (around 0.76 on recent frontier checkpoints), with a steeper drop in 2026. Pachocki treats held-out pretraining loss as a proxy for the underlying *intelligence substrate*: as loss approaches the unknown irreducible entropy floor of the data, small numerical decreases in log-perplexity correspond to large qualitative jumps in capability.
+2. **Anthropic — *Measuring model capabilities for pacing the frontier*** [@kaplan2026measuring] (December 4, 2026): Responding to OpenAI, Chief Science Officer Jared Kaplan shared Anthropic's own pretraining loss curve alongside capability trends. While noting that loss alone misses reinforcement-learning gains and can be Goodharted, Kaplan emphasized that algorithmic progress has dominated capability growth—so much so that most frontier Claude models released in 2026 were trained with fewer than $10^{26}$ FLOPs.
+3. **Anthropic — *Expanding our safeguards on AI research*** [@mccandlish2026safeguards] (December 18, 2026): Chief Architect and Responsible Scaling Officer Sam McCandlish announced that starting with its next Opus release, public Claude models will restrict assistance on LLM pretraining research across five explicit areas: **pretraining data, tokenizers, model architectures, optimizers, and scaling**, at all model sizes.
+
+The quantitative thread tying all three posts together is the **compute multiplier**.
+
+## Compute multipliers compound and transfer from small scale
+
+Classic scaling studies model pretraining loss primarily as a function of raw training compute $C \approx 6ND$ [@hoffmann2022chinchilla]. In modern frontier training, raw FLOPs no longer tell the full story. Following the effective-compute framework of @ho2024algorithmic and @mccandlish2026safeguards, a **compute multiplier** $M > 1$ is an algorithmic improvement that achieves the same held-out pretraining loss $L$ using a factor of $M$ less compute:
+
+$$
+L_{\text{new}}(C) \approx L_{\text{base}}(M \cdot C).
+$$
+
+Under a power-law scaling curve $L(C) = E + A C^{-\alpha}$ with irreducible entropy floor $E$, a compute multiplier shifts the entire loss curve horizontally to the left in log-compute space by $\log M$:
+
+$$
+L_{\text{new}}(C) = E + A (M \cdot C)^{-\alpha}.
+$$
+
+Two properties emphasized by @mccandlish2026safeguards make compute multipliers unusually consequential:
+
+- **Multiplicative compounding.** An improvement that halves the compute needed to reach a target loss gives $M = 2\times$; three roughly independent $2\times$ multipliers compose to $8\times$.
+- **Cheap small-scale discovery.** Unlike frontier GPU clusters, algorithmic multipliers are ideas that often surface in small-scale runs and then transfer across orders of magnitude in compute.
+
+That second property explains why Anthropic's December 2026 restriction explicitly spans pretraining research *at all model sizes* across data, tokenizers, architectures, optimizers, and scaling.
+
+## An approximate factorization hypothesis for pretraining search
+
+At first glance, optimizing LLM pretraining appears hopelessly combinatorial. A pretraining recipe lives in a large joint design space:
+
+$$
+\mathcal{R} = (\text{Data},\; \text{Tokenizer},\; \text{Architecture},\; \text{Optimizer},\; \text{Scaling / Schedule}).
+$$
+
+Joint grid search or architecture search over $\mathcal{R}$ at scale is infeasible. Even moderate ablations become prohibitively expensive if every change to the tokenizer, architecture, or optimizer forces re-tuning the rest of the pipeline from scratch.
+
+This motivates a concrete working hypothesis for why compute multipliers are operationally discoverable at small scale:
+
+> **Approximate Factorization Hypothesis.** Under a clean held-out loss metric and scale-transferable parameterizations such as $\mu$P [@yang2022mup], the total effective compute multiplier of a pretraining recipe approximately factorizes across its core axes:
+>
+> $$
+> M(\mathcal{R}) \approx M_{\text{data}} \cdot M_{\text{tok}} \cdot M_{\text{arch}} \cdot M_{\text{opt}} \cdot M_{\text{scale}} \cdot (1 + \epsilon_{\text{interact}}).
+> $$
+>
+> Whenever the cross-axis interaction term $\epsilon_{\text{interact}}$ is small or predictable, the search space can be **decoupled**: researchers can run independent—or parallel—small-scale searches along each axis, measure clean local compute multipliers on small proxies, and compose the winning choices at larger scale.
+
+The five areas singled out by Anthropic map directly onto the five factors in this decomposition (see also our earlier notes on [$\mu$P hyperparameter transfer](/posts/mup/)).
+
+<Table caption="The five pretraining axes as factors of an effective compute multiplier, and where small-scale separability tends to hold or break.">
+
+| Pretraining axis | What it optimizes | Small-scale proxy behavior and coupling risks |
+| :--- | :--- | :--- |
+| **Pretraining data** | Information density, filtering, mixture weights, curriculum | Often the largest single source of gain—open empirical decompositions report over $3\times$ more 2019–2025 efficiency gain from data than from model recipes [@dwarkesh2026data]—but hard to compare via raw loss when evaluation distributions shift. |
+| **Tokenizer** | Compression ratio (bytes/token), fertility, semantic alignment | Directly shifts bits-per-byte and effective sequence length, yet couples strongly with vocabulary-size scaling and corpus domain. |
+| **Architecture** | Attention variants, sparse MoE routing, residual pathways, depth/width | Produces clean horizontal shifts in iso-FLOP loss curves on a fixed corpus, though some gains only emerge at wider hidden dimensions or longer contexts. |
+| **Optimizer** | Curvature conditioning and update geometry (e.g., AdamW vs. orthogonalized updates) | Can yield steady compute multipliers across scale once paired with proper width and depth scaling rules, while interacting with normalization and initialization. |
+| **Scaling and schedule** | $N/D$ allocation, learning-rate warmup/decay, batch-size schedules | Directly shifts the compute-optimal frontier without altering model expressivity, though optimal $N/D$ ratios depend on data quality. |
+
+</Table>
+
+Exact independence is an idealization. Optimizer geometry interacts with architectural normalization; tokenizer fertility alters effective token budgets; data quality shifts compute-optimal token-to-parameter ratios. Distinguishing which axes separate cleanly at small scale from which carry a large $\epsilon_{\text{interact}}$ is the difference between reliable scaling science and wasted compute.
+
+## Mapping empirical compute multipliers from public checkpoints
+
+Frontier labs track compute multipliers continuously on internal held-out suites (such as internal codebases). Outside those labs, however, there is still little unified empirical evidence showing how open pretraining recipes translate into real compute multipliers—and how cleanly those multipliers factorize across scales.
+
+To test the factorization hypothesis directly, I am running an empirical study that mines publicly released pretraining checkpoints, open datasets, and their full loss and capability trajectories across model families and compute budgets. The study is organized around three questions:
+
+1. **Cross-checkpoint alignment.** Can heterogeneous open checkpoints—trained with different tokenizers, corpora, and architectures—be placed on a common, tokenizer-invariant compression metric (such as bits-per-byte on fixed held-out suites) to recover comparable compute-multiplier curves?
+2. **Isolating axis-level multipliers.** By comparing controlled open model families and intermediate checkpoints along their FLOP trajectories, how cleanly can we separate the contributions of data curation, architecture changes, optimizers, and schedules?
+3. **Small-to-large transfer and composition.** Which axis-level multipliers discovered in cheap, small-compute regimes survive and compound multiplicatively at larger scales, and where do cross-axis couplings break the factorized picture?
+
+If pretraining progress is increasingly governed by composable compute multipliers—and finding them is turning into a systematic search problem rather than one-off intuition—then an open empirical map of factorized compute multipliers is a practical foundation for independent scaling research. Concrete data, extracted curves, and empirical findings will follow in subsequent notes once the checkpoint-mining runs complete.
+
+## Limitations and open questions
+
+- **No empirical results reported yet.** This note frames the factorization hypothesis and experimental design; measurements from the public checkpoint-mining study are still in progress and will be reported separately.
+- **Held-out loss is not the whole story.** As @kaplan2026measuring notes, pretraining cross-entropy misses post-training RL gains and can be gamed if evaluation corpora leak or overfit.
+- **Tokenizer and corpus shifts confound comparisons.** Cross-family comparisons on public checkpoints require bits-per-byte evaluation on shared held-out text to avoid mistaking tokenization changes for genuine compute multipliers.
+
+## References
+
+[^ref]

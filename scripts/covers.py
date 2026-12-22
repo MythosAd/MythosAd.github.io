@@ -228,6 +228,34 @@ def unified():
     for s in S[:30]: p.line(np.c_[X, m-s/t*f*13][5:], c=PAPER, w=3.2)
     p.save('unified-rl-alignment')
 
-ALL = dict(ancora=ancora, react_context=react_context, rlvr=rlvr, gipo=gipo, agent=agent, exam=exam, entropy=entropy, mup=mup, passk=passk, hrm=hrm, beta=beta, delta=delta, tc0=tc0, gfpo=gfpo, unified=unified)
+def compute_multipliers():
+    """Power-law loss curves L(C) = E + A(MC)^(-alpha) in log-compute space for M = 1x, 2x, 4x, 8x."""
+    p = Plate(C['night']); x = np.linspace(0, 10, 500); a = .22; E = .58; A = 1.20
+    x0, x1, y_top, y_bot = 120, W-120, 105, 855
+    sx = lambda u: x0 + u/10*(x1-x0); sy = lambda L: y_bot - (L-E)/1.22*(y_bot-y_top)
+    # Faint octave guides and entropy floor
+    for u in range(11): p.line([(sx(u), 90), (sx(u), y_bot)], c=PAPER, w=1.6, a=.12)
+    p.line([(x0-25, y_bot), (x1+25, y_bot)], c=PAPER, w=2.8, a=.5, dash=[4, 15])
+    # Shifted loss curves for M = 1x, 2x, 4x, 8x (k = 0..3)
+    ks = [0, 1, 2, 3]
+    styles = [(PAPER, 3.4, .45), (PAPER, 4.2, .70), (PAPER, 5.2, .92), (C['marigold'], 7.8, 1.0)]
+    for k, (col, w, al) in zip(ks, styles):
+        L = E + A * (2.0 ** (-a * (x + k)))
+        pts = [(sx(u), sy(v)) for u, v in zip(x, L) if sy(v) >= 65]
+        p.line(pts, c=col, w=w, a=al)
+    # Equal-loss rungs showing three equal 2x horizontal shifts compounding to 8x
+    for idx, u_base in enumerate((3.7, 6.3, 9.1)):
+        Lstar = E + A * (2.0 ** (-a * u_base))
+        ys = sy(Lstar); hero = idx == 1
+        p.line([(sx(u_base - 3), ys), (sx(u_base), ys)], c=C['marigold'] if hero else PAPER, w=4.4 if hero else 2.5, a=.95 if hero else .48, dash=None if hero else [3, 12])
+        for k in ks:
+            u = u_base - k
+            r = (14.5 if k == 3 else 11) if hero else (10.5 if k == 3 else 8)
+            fill = C['marigold'] if k == 3 else (C['night'] if k == 0 else PAPER)
+            stroke = C['night'] if k == 3 else (PAPER if k == 0 else C['night'])
+            p.dot(sx(u), ys, r, fill=fill, c=stroke, w=3.8 if hero else 3)
+    p.save('compute-multipliers')
+
+ALL = dict(ancora=ancora, react_context=react_context, rlvr=rlvr, gipo=gipo, agent=agent, exam=exam, entropy=entropy, mup=mup, passk=passk, hrm=hrm, beta=beta, delta=delta, tc0=tc0, gfpo=gfpo, unified=unified, compute_multipliers=compute_multipliers)
 if __name__ == '__main__':
     for k in (sys.argv[1:] or ALL): ALL[k]()
