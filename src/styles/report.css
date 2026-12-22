@@ -105,7 +105,7 @@
 .prose :is(th, td) { padding: 10px 18px 10px 0; border-bottom: 1px solid var(--rule); }
 .prose td { vertical-align: top; font-family: var(--serif); font-size: 16px; } /* the serif's figures are all one width */
 .prose :is(th, td):last-child { padding-right: 0; }
-.prose thead th { border-bottom-color: var(--ink); }
+.prose thead :is(th, td) { border-bottom-color: var(--ink); }
 .prose tbody tr:last-child td { border-bottom-color: var(--ink); }
 .prose :is(td, th)[align='right'], .prose :is(td, th)[style*='right'] { text-align: right; }
 .prose table strong { font-size: inherit; }

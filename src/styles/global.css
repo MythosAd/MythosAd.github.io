@@ -19,6 +19,8 @@
   --ink-3: #73726c;
   --accent: #3d53b0;
   --mark: #f3d98b;
+  --c-ochre: #a36700; /* second and third series in a chart */
+  --c-green: #0e7f5c;
   --sans: 'Schibsted Grotesk', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'Noto Sans CJK SC', system-ui, sans-serif;
   --serif: 'Source Serif 4', 'Report Song', 'Songti SC', 'Noto Serif CJK SC', Georgia, serif;
   --mono: 'JetBrains Mono', ui-monospace, Consolas, 'Microsoft YaHei', monospace;

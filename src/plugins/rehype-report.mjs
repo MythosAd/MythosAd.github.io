@@ -109,6 +109,7 @@ export default function rehypeReport() {
 
     visit(tree, { tagName: 'table' }, (n, i, parent) => {
       if (!parent || has(parent, 'table')) return;
+      visit(n, { tagName: 'th' }, (h) => { if (!h.children.length) h.tagName = 'td'; }); // the empty corner of a comparison
       parent.children[i] = el('div', { className: ['table'] }, [n]);
       return SKIP;
     });

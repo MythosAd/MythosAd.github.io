@@ -15,6 +15,7 @@ const posts = defineCollection({
       title: z.string(), // text after the first colon is set in serif
       description: z.string(), // shown in lists, feeds and link previews
       date: z.coerce.date(),
+      updated: z.coerce.date().optional(), // shown under the date when an article has been revised
       lang: z.enum(['en', 'zh']).default('en'),
       topic: z.enum(TOPICS),
       author: z.string().optional(),

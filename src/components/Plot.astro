@@ -1,0 +1,144 @@
+---
+// A line or point chart from numbers. In .mdx articles:
+//   import data from './data.json';
+//   <Figure caption="…"><Plot alt="…" x={{ label: 'Width', min: 64, max: 1024, ticks: [64, 256, 1024], log: true }}
+//     y={{ label: 'Loss', min: 0, max: 1, ticks: [0, 0.5, 1] }} series={[{ name: 'GRPO', data: data.grpo }]} /></Figure>
+// Text is HTML on top of the drawing, so it keeps its size on a phone.
+type Point = [number, number | null, string?];
+interface Axis { label: string; min: number; max: number; ticks: number[]; names?: string[]; log?: boolean; unit?: string; base?: number } // base: 2 writes −7 as 2⁻⁷
+interface Series {
+  name: string;
+  data: Point[];
+  tone?: 'blue' | 'ochre' | 'green' | 'grey' | 'ink';
+  dash?: boolean;
+  dots?: boolean; // points without a line
+  width?: number;
+  at?: number; // x where the name is written
+  side?: 'above' | 'below' | 'left' | 'right';
+  quiet?: boolean; // no name on the chart
+}
+interface Props { alt: string; x: Axis; y: Axis; series: Series[]; rule?: { y?: number; x?: number; text?: string }[]; height?: number; digits?: number }
+
+const { alt, x, y, series, rule = [], height = 300, digits = 2 } = Astro.props;
+const place = (a: Axis, v: number) => (a.log ? Math.log(v / a.min) / Math.log(a.max / a.min) : (v - a.min) / (a.max - a.min));
+const px = (v: number) => place(x, v) * 100;
+const py = (v: number) => place(y, v) * 100;
+const inside = (p: Point) => p[1] !== null && p[0] >= x.min - 1e-9 && p[0] <= x.max + 1e-9 && p[1] >= y.min - 1e-9 && p[1] <= y.max + 1e-9;
+const path = (d: Point[]) => {
+  let pen = false;
+  return d.map((p) => {
+    if (!inside(p)) { pen = false; return ''; }
+    const step = `${pen ? 'L' : 'M'}${(px(p[0]) * 10).toFixed(1)} ${(1000 - py(p[1]!) * 10).toFixed(1)}`;
+    pen = true;
+    return step;
+  }).join('');
+};
+// The point on a curve at x = `at`, between data points if need be.
+const near = (s: Series): [number, number] => {
+  const pts = s.data.filter(inside) as [number, number][];
+  if (s.at === undefined) return pts[pts.length - 1];
+  const k = Math.max(1, Math.min(pts.length - 1, pts.findIndex((p) => p[0] >= s.at!)));
+  const [a, b] = [pts[k - 1], pts[k]];
+  const f = Math.max(0, Math.min(1, (place(x, s.at) - place(x, a[0])) / (place(x, b[0]) - place(x, a[0]) || 1)));
+  return [s.at, y.log ? a[1] * (b[1] / a[1]) ** f : a[1] + (b[1] - a[1]) * f];
+};
+const raised = (n: number) => String(n).replace(/./g, (c) => '⁰¹²³⁴⁵⁶⁷⁸⁹'['0123456789'.indexOf(c)] ?? '⁻');
+const show = (a: Axis, t: number, i: number) => a.names?.[i] ?? (a.base ? `${a.base}${raised(t)}` : `${String(t).replace('-', '−')}${a.unit ?? ''}`);
+const gutter = Math.max(38, 7.4 * Math.max(...y.ticks.map((t, i) => show(y, t, i).length)) + 11);
+// A name beside a sloping line moves to the free side of it.
+const lean = (s: Series) => {
+  if (s.side !== 'left' && s.side !== 'right') return '';
+  const pts = s.data.filter(inside) as [number, number][];
+  const k = Math.max(1, Math.min(pts.length - 1, pts.findIndex((p) => p[0] >= (s.at ?? p[0]))));
+  const rise = pts[k][1] - pts[k - 1][1];
+  return rise === 0 ? '' : (rise > 0) === (s.side === 'left') ? 'up' : 'down';
+};
+---
+<div class="plot" role="img" aria-label={alt} style={`--h: ${height}px; --g: ${gutter}px`} data-plot={JSON.stringify({ x, y, digits, series: series.filter((s) => !s.dots).map(({ name, data }) => ({ name, data })) })}>
+  <div class="yname">{y.label}</div>
+  <div class="area">
+    {y.ticks.map((t, i) => <><i class="h" style={`bottom: ${py(t)}%`} /><span class="yt" style={`bottom: ${py(t)}%`}>{show(y, t, i)}</span></>)}
+    {x.ticks.map((t, i) => <span class="xt" style={`left: ${px(t)}%`}>{show(x, t, i)}</span>)}
+    {rule.map((r) => (r.y !== undefined
+      ? <i class="ref" style={`bottom: ${py(r.y)}%; left: 0; right: 0; border-top-width: 1px;`}>{r.text && <b>{r.text}</b>}</i>
+      : <i class="ref v" style={`left: ${px(r.x!)}%; top: 0; bottom: 0; border-left-width: 1px;`}>{r.text && <b>{r.text}</b>}</i>))}
+    <svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true">
+      {series.filter((s) => !s.dots).map((s) => <path class={s.tone ?? 'blue'} d={path(s.data)} style={`stroke-width: ${s.width ?? 2.25}px`} stroke-dasharray={s.dash ? '5 5' : undefined} />)}
+    </svg>
+    {series.filter((s) => s.dots).map((s) => s.data.filter(inside).map((p) => (
+      <i class:list={['dot', s.tone ?? 'blue']} style={`left: ${px(p[0])}%; bottom: ${py(p[1]!)}%`}>{p[2] && <b>{p[2]}</b>}</i>
+    )))}
+    {series.filter((s) => !s.quiet).map((s) => {
+      const p = near(s);
+      return <span class:list={['name', s.tone ?? 'blue', s.side ?? 'above', lean(s)]} style={`left: ${px(p[0])}%; bottom: ${py(p[1]!)}%`}>{s.name}</span>;
+    })}
+    <i class="cross" hidden></i>
+  </div>
+  <div class="xname">{x.label}</div>
+  <div class="read" aria-hidden="true"></div>
+</div>
+
+<style>
+  .plot { position: relative; background: #fff; border-radius: 8px; padding: 16px 26px 16px 20px; font: 400 13px/1.3 var(--sans); color: var(--ink-2); }
+  .yname, .xname { color: var(--ink-3); }
+  .yname { margin-bottom: 14px; }
+  .xname { margin-top: 30px; text-align: center; }
+  .area { position: relative; height: var(--h); margin-left: var(--g); touch-action: pan-y; }
+  svg { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; overflow: visible; }
+  path { fill: none; vector-effect: non-scaling-stroke; stroke-linejoin: round; stroke-linecap: round; }
+  .area > i { position: absolute; font-style: normal; }
+  .h { left: 0; right: 0; border-top: 1px solid var(--rule); }
+  .yt { position: absolute; right: calc(100% + 10px); transform: translateY(50%); white-space: nowrap; }
+  .xt { position: absolute; top: calc(100% + 9px); transform: translateX(-50%); white-space: nowrap; }
+  .ref { border: 0 dashed var(--rule-2); }
+  .ref b { position: absolute; right: 0; bottom: 4px; font-weight: 400; color: var(--ink-3); white-space: nowrap; }
+  .ref.v b { right: auto; left: 7px; top: 0; bottom: auto; }
+  .blue { --c: var(--accent); }
+  .ochre { --c: var(--c-ochre); }
+  .green { --c: var(--c-green); }
+  .grey { --c: var(--ink-3); }
+  .ink { --c: var(--ink); }
+  path { stroke: var(--c); }
+  .dot { width: 9px; height: 9px; margin: 0 0 -4.5px -4.5px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1.5px #fff; }
+  .dot b { position: absolute; left: 13px; top: -4px; font-weight: 500; font-size: 12px; color: var(--ink-2); white-space: nowrap; }
+  .name { position: absolute; padding: 1px 3px; font-weight: 600; color: var(--c); white-space: nowrap; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 5px #fff; pointer-events: none; }
+  .name.above { transform: translate(-50%, -7px); }
+  .name.below { transform: translate(-50%, calc(100% + 7px)); }
+  .name.right { transform: translate(8px, var(--v, 50%)); }
+  .name.left { transform: translate(calc(-100% - 8px), var(--v, 50%)); }
+  .name.up { --v: 8%; }
+  .name.down { --v: 92%; }
+  .cross { top: 0; bottom: 0; border-left: 1px solid var(--ink-3); pointer-events: none; }
+  .read { position: absolute; top: 13px; right: 22px; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 14px; max-width: 92%; color: var(--ink); }
+  .plot:has(.read:not(:empty)) .yname { visibility: hidden; }
+  @media (max-width: 620px) { .plot { padding: 14px 20px 14px 12px; } .area { height: calc(var(--h) * .86); margin-left: calc(var(--g) - 4px); } .name { font-size: 12.5px; } }
+</style>
+
+<script>
+  // Hover: a vertical line and the value of every curve at that x.
+  type P = [number, number | null];
+  for (const box of document.querySelectorAll<HTMLElement>('.plot')) {
+    type Data = { x: any; digits: number; series: { name: string; data: P[] }[] };
+    let { x, digits, series }: Data = JSON.parse(box.dataset.plot!);
+    if (!series.length) continue;
+    const area = box.querySelector<HTMLElement>('.area')!, cross = box.querySelector<HTMLElement>('.cross')!, read = box.querySelector<HTMLElement>('.read')!;
+    const xs = [...new Set(series.flatMap((s) => s.data.map((p) => p[0])))].filter((v) => v >= x.min && v <= x.max).sort((a, b) => a - b);
+    const place = (v: number) => (x.log ? Math.log(v / x.min) / Math.log(x.max / x.min) : (v - x.min) / (x.max - x.min));
+    const raised = (n: number) => String(n).replace(/./g, (c) => '⁰¹²³⁴⁵⁶⁷⁸⁹'['0123456789'.indexOf(c)] ?? '⁻');
+    const text = (v: number) => (Math.abs(v) >= 1000 ? Math.round(v).toLocaleString('en-US') : v.toFixed(digits)).replace('-', '−');
+    const clear = () => { cross.hidden = true; read.textContent = ''; };
+    area.addEventListener('pointerenter', () => { ({ x, digits, series } = JSON.parse(box.dataset.plot!)); }); // a figure may have redrawn itself
+    area.addEventListener('pointermove', (e) => {
+      const r = area.getBoundingClientRect();
+      const at = (e.clientX - r.left) / r.width;
+      const v = xs.reduce((a, b) => (Math.abs(place(b) - at) < Math.abs(place(a) - at) ? b : a));
+      cross.hidden = false;
+      cross.style.left = `${place(v) * 100}%`;
+      read.replaceChildren(...[x.base ? `${x.base}${raised(v)}` : `${Number(v.toPrecision(4)).toLocaleString('en-US')}${x.unit ?? ''}`, ...series.flatMap((s) => {
+        const p = s.data.find((q) => q[0] === v);
+        return p && p[1] !== null ? [`${s.name} ${text(p[1])}`] : [];
+      })].map((t, i) => Object.assign(document.createElement(i ? 'span' : 'b'), { textContent: t })));
+    });
+    area.addEventListener('pointerleave', clear);
+  }
+</script>

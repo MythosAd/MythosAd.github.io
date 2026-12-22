@@ -23,12 +23,29 @@ Chengcao Yang's research blog: Astro, static output, served by GitHub Pages at h
 - Headings are in sentence case and say what the section shows. Number them with `numbered: true`, not by hand.
 - When editing the user's text, list every change of substance. Do not change a claim silently.
 
+### Voice
+
+The author's models are *Structure and Interpretation of Computer Programs*, *Designing Data-Intensive Applications* and Rich Sutton's essay *The Bitter Lesson*. Borrow their habits, not their sentences.
+
+- One claim per article, in the first paragraphs, sharp enough to turn out wrong.
+- Start with the smallest case that shows the effect and work it by hand. Give the idea its name afterwards.
+- Prefer a short program to a page of notation, and run it first. Keep lines to about 70 characters.
+- Compare designs by what each one gives up, and say when the simpler one wins.
+- When a gain could come from more computation, more data or luck, check that before crediting the clever part.
+- Plain words and short sentences. Define a term once and keep to it.
+- Say near the end what has not been shown.
+
+### Numbers
+
+- An article that computes something keeps a `check.py` in its folder. It prints every number the text uses and writes `data.json` for the figures. After changing either, compare the text with the output line by line.
+- When revising a live article, keep `date`, set `updated`, and close with `## About this version`: what was wrong before, what has changed, and where the numbers come from.
+
 ## Figures
 
 - A figure shows something the text argues. No stock or decorative images.
 - Covers are computed from the article's own formula or mechanism: add a function to `scripts/covers.py`, use one background from its palette, and keep the ink lines. 1600 x 1000. Write a `coverCaption`, and call it an illustration there when it does not plot real values.
-- Charts of results use real data, one y-axis, and labels on the lines instead of a legend where they fit.
-- An interactive figure is an Astro component in the article's folder. Follow `src/content/posts/ancora/BandReward.astro`: it is complete before any script runs, and the script only adds control.
+- Charts use real data, one y-axis, and labels on the lines instead of a legend where they fit. Draw them with `<Plot>` (`src/components/Plot.astro`): blue for the subject, ochre and green for what it is compared with, gray for reference. Check at 390px that no label crosses a line.
+- An interactive figure is an Astro component in the article's folder. Follow `src/content/posts/pass-at-k-reward/Payments.astro`: it is complete before any script runs, and the script only adds control.
 - Screenshots from papers: light background, cropped to the figure, source named in the caption.
 
 ## Design

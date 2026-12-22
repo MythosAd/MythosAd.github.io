@@ -7,6 +7,7 @@ import Base from '../../layouts/Base.astro';
 import Card from '../../components/Card.astro';
 import Contents from '../../components/Contents.astro';
 import Figure from '../../components/Figure.astro';
+import Plot from '../../components/Plot.astro';
 import Table from '../../components/Table.astro';
 import Song from '../../components/Song.astro';
 import { authorOf, fmtDate, fullTitle, getPosts, splitTitle, type Post } from '../../lib/posts';
@@ -22,7 +23,7 @@ export async function getStaticPaths() {
 interface Props { post: Post; related: Post[] }
 
 const { post, related } = Astro.props;
-const { bibtex, code, cover, coverCaption, date, description, lang, paper, tldr, topic } = post.data;
+const { bibtex, code, cover, coverCaption, date, description, lang, paper, tldr, topic, updated } = post.data;
 const { Content, remarkPluginFrontmatter } = await render(post);
 const t = splitTitle(post.data.title);
 const title = fullTitle(post.data.title);
@@ -30,8 +31,8 @@ const author = authorOf(post);
 const og = cover && (await getImage({ src: cover, width: 1200, format: 'png' }));
 const paperName = paper?.match(/arxiv\.org\/abs\/([\d.]+)/)?.[1];
 const s = lang === 'zh'
-  ? { contents: '目录', published: '发布', author: '作者', topic: '主题', paper: '论文', code: '代码', status: '状态', draft: '草稿', read: '阅读原论文', view: '查看代码', related: '同主题文章', cite: '引用本文' }
-  : { contents: 'Contents', published: 'Published', author: 'Author', topic: 'Topic', paper: 'Paper', code: 'Code', status: 'Status', draft: 'Draft', read: 'Read the paper', view: 'View the code', related: `More on ${topic.toLowerCase()}`, cite: 'Cite this work' };
+  ? { contents: '目录', published: '发布', updated: '修订', author: '作者', topic: '主题', paper: '论文', code: '代码', status: '状态', draft: '草稿', read: '阅读原论文', view: '查看代码', related: '同主题文章', cite: '引用本文' }
+  : { contents: 'Contents', published: 'Published', updated: 'Revised', author: 'Author', topic: 'Topic', paper: 'Paper', code: 'Code', status: 'Status', draft: 'Draft', read: 'Read the paper', view: 'View the code', related: `More on ${topic.toLowerCase()}`, cite: 'Cite this work' };
 ---
 <Base title={title} description={description} lang={lang} image={og?.src} article={{ date, author }}>
   <Fragment slot="head">
@@ -60,6 +61,7 @@ const s = lang === 'zh'
       )}
       <dl class="meta">
         <div><dt>{s.published}</dt><dd><time datetime={date.toISOString().slice(0, 10)}>{fmtDate(date, lang)}</time></dd></div>
+        {updated && <div><dt>{s.updated}</dt><dd><time datetime={updated.toISOString().slice(0, 10)}>{fmtDate(updated, lang)}</time></dd></div>}
         <div><dt>{s.author}</dt><dd>{author}</dd></div>
         <div><dt>{s.topic}</dt><dd><a href={`/?topic=${topicId(topic)}#articles`}>{topic}</a></dd></div>
         {paperName && <div><dt>{s.paper}</dt><dd><a href={paper}>arXiv {paperName}</a></dd></div>}
@@ -67,7 +69,7 @@ const s = lang === 'zh'
       </dl>
       <article class="prose" lang={lang === 'zh' ? 'zh-CN' : 'en'}>
         {tldr && <p class="tldr"><b>tl;dr</b>{tldr}</p>}
-        <Content components={{ Figure, Table }} />
+        <Content components={{ Figure, Plot, Table }} />
         {bibtex && <details class="bibtex"><summary>{s.cite}</summary><pre>{bibtex.trim()}</pre></details>}
       </article>
     </div>
