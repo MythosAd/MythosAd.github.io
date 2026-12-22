@@ -32,8 +32,23 @@ The author's models are *Structure and Interpretation of Computer Programs*, *De
 - Prefer a short program to a page of notation, and run it first. Keep lines to about 70 characters.
 - Compare designs by what each one gives up, and say when the simpler one wins.
 - When a gain could come from more computation, more data or luck, check that before crediting the clever part.
-- Plain words and short sentences. Define a term once and keep to it.
+- Plain words. Define a term once and keep to it.
+- Let a sentence carry its reason: join a claim to its "because", "although" or "so that". Save the very short sentence for the point that should stop the reader, since a row of them reads like slogans. SICP averages about 21 words a sentence.
 - Say near the end what has not been shown.
+
+### Polishing a draft
+
+Drafts often begin as reading notes or chat transcripts. Work in this order, because a smooth sentence can hide a wrong claim.
+
+1. Find the claim. If there is none, ask the author for it. If there are two, suggest two articles.
+2. Check it: redo the derivation, open the sources, and make sure that a cited paper says what the draft says it does.
+3. Cut the introduction to the field, the praise for the paper, the "step one, step two" headings and the closing summary.
+4. Open with the smallest case or the surprise. Only then work on the sentences.
+
+- Keep the author's opinions and conjectures, worded so that they could fail. A change of position is the author's decision: propose it in the conversation, do not write it in.
+- Name every source that the text follows closely, in whatever language it was written.
+- A title states the result. "The slimming revolution in LLM reasoning: less is more, or new shackles?" became "GFPO: the filter that stops answers from growing".
+- Take the structure, not the rhythm, from a finished article: `pass-at-k-reward` for a derivation, `rlvr-off-the-principals` for a comment on a paper, `self-improving-research-agent` for an argument about design.
 
 ### Numbers
 
