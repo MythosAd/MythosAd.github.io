@@ -1,0 +1,89 @@
+---
+import 'katex/dist/katex.min.css';
+import '../../styles/report.css';
+import { getImage, Image } from 'astro:assets';
+import { render } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import Card from '../../components/Card.astro';
+import Contents from '../../components/Contents.astro';
+import Figure from '../../components/Figure.astro';
+import Table from '../../components/Table.astro';
+import Song from '../../components/Song.astro';
+import { authorOf, fmtDate, fullTitle, getPosts, splitTitle, type Post } from '../../lib/posts';
+import { topicId } from '../../lib/topics';
+
+export async function getStaticPaths() {
+  const posts = await getPosts();
+  return posts.map((post) => ({
+    params: { slug: post.id },
+    props: { post, related: posts.filter((p) => p.id !== post.id && p.data.topic === post.data.topic).slice(0, 3) },
+  }));
+}
+interface Props { post: Post; related: Post[] }
+
+const { post, related } = Astro.props;
+const { bibtex, code, cover, coverCaption, date, description, lang, paper, tldr, topic } = post.data;
+const { Content, remarkPluginFrontmatter } = await render(post);
+const t = splitTitle(post.data.title);
+const title = fullTitle(post.data.title);
+const author = authorOf(post);
+const og = cover && (await getImage({ src: cover, width: 1200, format: 'png' }));
+const paperName = paper?.match(/arxiv\.org\/abs\/([\d.]+)/)?.[1];
+const s = lang === 'zh'
+  ? { contents: '目录', published: '发布', author: '作者', topic: '主题', paper: '论文', code: '代码', status: '状态', draft: '草稿', read: '阅读原论文', view: '查看代码', related: '同主题文章', cite: '引用本文' }
+  : { contents: 'Contents', published: 'Published', author: 'Author', topic: 'Topic', paper: 'Paper', code: 'Code', status: 'Status', draft: 'Draft', read: 'Read the paper', view: 'View the code', related: `More on ${topic.toLowerCase()}`, cite: 'Cite this work' };
+---
+<Base title={title} description={description} lang={lang} image={og?.src} article={{ date, author }}>
+  <Fragment slot="head">
+    <link rel="preload" href="/fonts/source-serif-4.woff2" as="font" type="font/woff2" crossorigin />
+    {lang === 'zh' && <Song />}
+  </Fragment>
+  <div class="page">
+    <header class="title">
+      <h1 lang={lang}><strong>{t.lead}</strong>{t.rest && <span> {t.rest.split(/(\S*[A-Za-z]-[A-Za-z]\S*)/).map((w, i) => (i % 2 ? <span class="nb">{w}</span> : w))}</span>}</h1>
+      {(paper || code) && (
+        <p class="actions">
+          {paper && <a href={paper}>{s.read}</a>}
+          {code && <a href={code}>{s.view}</a>}
+        </p>
+      )}
+    </header>
+    <div class="report">
+      <Contents items={remarkPluginFrontmatter.toc ?? []} label={s.contents} />
+      {cover && (
+        <figure class="cover">
+          <div class="plate" style={`view-transition-name: cover-${post.id}`}>
+            <Image src={cover} alt={coverCaption ?? ''} widths={[680, 1020, 1360]} sizes="(max-width: 720px) 94vw, 680px" loading="eager" fetchpriority="high" />
+          </div>
+          {coverCaption && <figcaption>{coverCaption}</figcaption>}
+        </figure>
+      )}
+      <dl class="meta">
+        <div><dt>{s.published}</dt><dd><time datetime={date.toISOString().slice(0, 10)}>{fmtDate(date, lang)}</time></dd></div>
+        <div><dt>{s.author}</dt><dd>{author}</dd></div>
+        <div><dt>{s.topic}</dt><dd><a href={`/?topic=${topicId(topic)}#articles`}>{topic}</a></dd></div>
+        {paperName && <div><dt>{s.paper}</dt><dd><a href={paper}>arXiv {paperName}</a></dd></div>}
+        {post.data.draft && <div><dt>{s.status}</dt><dd>{s.draft}</dd></div>}
+      </dl>
+      <article class="prose" lang={lang === 'zh' ? 'zh-CN' : 'en'}>
+        {tldr && <p class="tldr"><b>tl;dr</b>{tldr}</p>}
+        <Content components={{ Figure, Table }} />
+        {bibtex && <details class="bibtex"><summary>{s.cite}</summary><pre>{bibtex.trim()}</pre></details>}
+      </article>
+    </div>
+    {related.length > 0 && (
+      <section class="related">
+        <h2>{s.related}</h2>
+        <div class="cards">{related.map((p) => <Card post={p} />)}</div>
+      </section>
+    )}
+  </div>
+</Base>
+
+<script>
+  // Let keyboard users scroll formulas and tables that are wider than the column.
+  const boxes = document.querySelectorAll<HTMLElement>('.prose .katex-display, .prose .table');
+  const mark = () => boxes.forEach((b) => (b.scrollWidth > b.clientWidth + 1 ? (b.tabIndex = 0) : b.removeAttribute('tabindex')));
+  addEventListener('load', mark);
+  addEventListener('resize', mark);
+</script>

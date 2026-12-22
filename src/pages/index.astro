@@ -1,0 +1,110 @@
+---
+import '../styles/home.css';
+import { Image } from 'astro:assets';
+import Base from '../layouts/Base.astro';
+import Card from '../components/Card.astro';
+import Glyph from '../components/Glyph.astro';
+import Song from '../components/Song.astro';
+import { fmtDate, getPosts, splitTitle, url } from '../lib/posts';
+import { SITE } from '../lib/site';
+import { TOPIC_NOTES, TOPICS, topicId } from '../lib/topics';
+
+const posts = await getPosts();
+const feature = posts.find((p) => p.data.featured) ?? posts[0];
+const f = splitTitle(feature.data.title);
+const count = (t: string) => posts.filter((p) => p.data.topic === t).length;
+const bilingual = new Set(posts.map((p) => p.data.lang)).size > 1;
+---
+<Base
+  title={`${SITE.name}: ${SITE.tagline.toLowerCase()}`}
+  description={SITE.statement}
+  bodyClass="home"
+>
+  <Fragment slot="head">{feature.data.lang === 'zh' && <Song />}</Fragment>
+  <div class="page">
+    <h1 class="statement">{SITE.statement}</h1>
+
+    <ul class="topics" aria-label="Filter articles by topic">
+      {TOPICS.map((t) => (
+        <li>
+          <button type="button" data-topic={topicId(t)} aria-pressed="false">
+            <span class="top"><Glyph topic={t} /><span class="txt"><b>{t}</b><span class="count">{count(t)} {count(t) === 1 ? 'article' : 'articles'}</span></span></span>
+            <span class="note">{TOPIC_NOTES[t]}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+
+    <article class="feature" data-id={feature.id}>
+      <div class="plate" style={`view-transition-name: cover-${feature.id}`}>
+        {feature.data.cover && <Image src={feature.data.cover} alt="" widths={[640, 960, 1280, 1600]} sizes="(max-width: 960px) 92vw, 810px" loading="eager" fetchpriority="high" />}
+      </div>
+      <div>
+        <p class="facts">
+          <span>{feature.data.topic}</span><time datetime={feature.data.date.toISOString().slice(0, 10)}>{fmtDate(feature.data.date)}</time>
+          {feature.data.lang === 'zh' && <span lang="zh">中文</span>}
+          {feature.data.draft && <span>Draft</span>}
+        </p>
+        <h2 lang={feature.data.lang}><a href={url(feature)}><strong>{f.lead}</strong>{f.rest && <span> {f.rest}</span>}</a></h2>
+        <p class="desc" lang={feature.data.lang}>{feature.data.description}</p>
+      </div>
+    </article>
+
+    <section id="articles" aria-label="Articles">
+      <div class="shelf">
+        <h2>Articles<span id="count">{posts.length}</span></h2>
+        {bilingual && (
+          <div class="langs" role="group" aria-label="Language">
+            <button type="button" data-lang="" aria-pressed="true">All</button>
+            <button type="button" data-lang="en" aria-pressed="false">English</button>
+            <button type="button" data-lang="zh" aria-pressed="false" lang="zh">中文</button>
+          </div>
+        )}
+        <form class="find" role="search"><input type="search" aria-label="Search articles" placeholder="Search articles" autocomplete="off" /></form>
+      </div>
+      <div class="cards">{posts.map((p) => <Card post={p} hidden={p === feature} />)}</div>
+      <p class="none" hidden><span></span> <button type="button">Show all articles</button></p>
+    </section>
+  </div>
+</Base>
+
+<script>
+  const feature = document.querySelector<HTMLElement>('.feature')!;
+  const cards = [...document.querySelectorAll<HTMLElement>('#articles .card')];
+  const topics = [...document.querySelectorAll<HTMLButtonElement>('.topics button')];
+  const langs = [...document.querySelectorAll<HTMLButtonElement>('.langs button')];
+  const input = document.querySelector<HTMLInputElement>('.find input')!;
+  const none = document.querySelector<HTMLElement>('.none')!;
+  const state = { topic: '', lang: '', q: '' };
+  let texts: Record<string, string> | undefined;
+
+  const apply = () => {
+    const words = state.q.toLowerCase().split(/\s+/).filter(Boolean);
+    const filtering = Boolean(state.topic || state.lang || words.length);
+    let shown = 0;
+    for (const c of cards) {
+      const text = `${c.textContent!.toLowerCase()} ${texts?.[c.dataset.id!] ?? ''}`;
+      const ok = (!state.topic || c.dataset.topic === state.topic) && (!state.lang || c.dataset.lang === state.lang) && words.every((w) => text.includes(w));
+      // The lead article sits above the list until a filter is on, then it joins the list.
+      c.hidden = !ok || (!filtering && c.dataset.id === feature.dataset.id);
+      if (ok) shown++;
+    }
+    feature.hidden = filtering;
+    topics.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.topic === state.topic)));
+    langs.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.lang === state.lang)));
+    document.getElementById('count')!.textContent = String(shown);
+    none.hidden = shown > 0;
+    none.querySelector('span')!.textContent = state.q ? `No articles match “${state.q}”.` : 'No articles here yet.';
+  };
+
+  topics.forEach((b) => b.addEventListener('click', () => { state.topic = state.topic === b.dataset.topic ? '' : b.dataset.topic!; apply(); }));
+  langs.forEach((b) => b.addEventListener('click', () => { state.lang = b.dataset.lang!; apply(); }));
+  // Full text is fetched the first time someone searches.
+  input.addEventListener('focus', async () => { texts ??= await fetch('/search.json').then((r) => r.json()).catch(() => ({})); apply(); }, { once: true });
+  input.addEventListener('input', () => { state.q = input.value.trim(); apply(); });
+  input.form!.addEventListener('submit', (e) => e.preventDefault());
+  none.querySelector('button')!.addEventListener('click', () => { Object.assign(state, { topic: '', lang: '', q: '' }); input.value = ''; apply(); });
+
+  const wanted = new URLSearchParams(location.search).get('topic');
+  if (wanted && topics.some((b) => b.dataset.topic === wanted)) { state.topic = wanted; apply(); }
+</script>

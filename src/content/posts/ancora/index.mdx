@@ -1,0 +1,127 @@
+---
+title: "ANCORA: Learning to Question via Manifold-Anchored Self-Play for Verifiable Reasoning"
+description: "One language model writes formal specifications and solves them, with a verifier as the only source of reward."
+date: 2026-12-22
+topic: Reinforcement learning
+cover: ./cover.png
+coverCaption: "A seed pool growing outward from curated roots (illustration). The marked path is one line of descent."
+tldr: "One policy proposes formal specifications and solves them, and the Verus verifier is the only source of reward. With a 3B model, pass@1 on Dafny2Verus goes from 26.6% after warm-up to 81.5% in the test-time-training setting."
+paper: https://arxiv.org/abs/2604.27644
+code: https://github.com/MythosAd/ANCORA
+numbered: true
+featured: true
+draft: true
+bibtex: |
+  @article{yang2026ancora,
+    title   = {{ANCORA}: Learning to Question via Manifold-Anchored Self-Play for Verifiable Reasoning},
+    author  = {Yang, Chengcao},
+    journal = {arXiv preprint arXiv:2604.27644},
+    year    = {2026}
+  }
+---
+
+import paradigms from './paradigms.svg';
+import BandReward from './BandReward.astro';
+
+## Who writes the questions?
+
+A verifier can grade any number of answers for free. It cannot write the questions. Reinforcement learning against a verifier therefore tends to run on a fixed pool of problems, and progress slows once the model has learned what that pool can teach.
+
+ANCORA gives the job of writing problems to the model being trained. A single policy takes turns in two roles: as *Proposer* it extends a known specification into a new one, and as *Solver* it tries to implement the result. The Verus verifier [@lattuada2023verus] checks each attempt, and both roles learn from its verdict.
+
+<Figure src={paradigms} wide pad alt="Three diagrams side by side: supervised fine-tuning on static data, reinforcement learning on static prompts, and ANCORA, where the policy also proposes the prompts." caption="Three ways to learn. Supervised fine-tuning imitates fixed answers. Reinforcement learning explores answers to fixed prompts. ANCORA also generates the prompts, and keeps the ones that verify." />
+
+The difficulty is that valid specifications are rare. If the Proposer is rewarded on sparse verifier feedback alone, it drifts away from the set of outputs the verifier accepts, and learning stops. Most of the design below exists to keep the policy anchored to that set.[^manifold]
+
+## Method
+
+### Gate, do not grade
+
+Structural checks decide only whether an output counts. They never add partial credit. Every reward that reaches the policy is a binary outcome from the verifier, so there is no heuristic score to exploit.
+
+The Solver receives a fixed specification and writes the function body, nothing else:
+
+```rust
+fn signum(x: i32) -> (s: i32)
+    ensures
+        x > 0 ==> s == 1,
+        x == 0 ==> s == 0,
+        x < 0 ==> s == -1,
+{
+    // The Solver writes only this part.
+    if x > 0 { 1 } else if x < 0 { -1 } else { 0 }
+}
+```
+
+Responses that restate `requires` or `ensures`, add a `verus!` wrapper, or define `fn main` are rejected, which means the Solver cannot make a problem easier by changing it.
+
+### Rewarding the frontier
+
+A useful problem is one the Solver can almost never solve, but not quite never. For each proposal the Solver makes $K = 8$ attempts. If $m$ of them verify, the Proposer earns
+
+$$
+R_{\text{prop}} = \mathbf{1}[\,m = 1\,].
+$$
+
+To see what this selects for, suppose each attempt succeeds independently with probability $p$. Then
+
+$$
+\mathbb{E}[R_{\text{prop}}] = K p\,(1-p)^{K-1},
+$$
+
+which is largest at $p = 1/K$. With eight attempts, the Proposer does best on problems the Solver gets right one time in eight.
+
+<Figure caption="Expected Proposer reward under independent attempts. Drag the slider to change K, or point at the curve to read a value.">
+  <BandReward />
+</Figure>
+
+A smoother alternative, $4p(1-p)$, peaks at $p = 1/2$ and pays for much easier problems. In a single-run comparison the band reward reached a higher pass@1, but follow-up runs with other hyperparameters sometimes favored the smoother one, so we do not claim a ranking.
+
+### Two levels of advantage
+
+Rewards are compared within groups at both levels, following GRPO [@shao2024deepseekmath] but normalizing by the mean instead of the standard deviation [@tajwar2026maxrl]. For attempt $k$ on proposal $j$, with outcome $c_{jk} \in \{0, 1\}$ and group mean $\bar{c}_j$,
+
+$$
+A^{\text{solve}}_{jk} = \frac{c_{jk} - \bar{c}_j}{\bar{c}_j + \varepsilon},
+\qquad
+A^{\text{prop}}_{j} = \frac{R_j - \bar{R}}{\bar{R} + \varepsilon}.
+$$
+
+The Solver's group is the eight attempts on one proposal. The Proposer's group is the eight proposals written from one seed.
+
+### Growing the seed pool
+
+New specifications that are novel and have been solved at least once are admitted to a graph of seeds, each attached to its parent. The next seed is chosen by an upper confidence bound [@auer2002finite], which balances seeds that have paid off against seeds that have rarely been tried.
+
+In the reported run the pool grew from 436 curated roots to 1,737 nodes by step 3,199. Proposals were always written from the curated roots, so this run does not test descent through the graph.
+
+## Results
+
+We trained Qwen2.5-Coder-3B-Instruct [@hui2024qwen], starting from three rounds of supervised fine-tuning, mostly on its own rollouts that had passed the verifier. Those rounds raise pass@1 on Dafny2Verus from 0.4% to 26.6%. Self-play does the rest.
+
+<Table caption="Pass@1 (%) in the test-time-training setting, from 100 samples per task and a single training run. PSV figures are as reported by its authors (Wilf et al., 2025).">
+
+| Method | Dafny2Verus | MBPP-Verus | HumanEval-Verus |
+|:--|--:|--:|--:|
+| PSV, 1-shot | 65.63 | 36.78 | 19.07 |
+| ANCORA, 0-shot | **81.46** | **44.11** | 19.15 |
+| ANCORA, PSV-format 1-shot | 74.28 | 41.15 | 18.67 |
+
+</Table>
+
+ANCORA is ahead of PSV [@wilf2025psv] on Dafny2Verus and MBPP-Verus. On HumanEval-Verus the difference is too small to call.
+
+More samples change the picture on MBPP-Verus: at pass@5, PSV reaches 51.22 and ANCORA 45.62. Training has sharpened the policy toward one answer per problem, which helps the first sample and adds little to the next four.
+
+## Limitations
+
+- **Seeds are not held out.** In the test-time-training setting, evaluation specifications are used as seeds by design. Transfer results are reported separately in the paper.
+- **One run.** We report a single training run, without variance across training seeds.
+- **One model, one verifier.** We have not shown that the same failure, or the same fix, appears elsewhere.
+- **Training plateaus.** Over long runs the Proposer still narrows to a few kinds of problem.
+
+## References
+
+[^ref]
+
+[^manifold]: “Manifold” here is shorthand for the set of outputs that pass a hard check. It does not refer to a geometric structure.

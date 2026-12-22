@@ -1,0 +1,11 @@
+---
+import '../styles/home.css';
+import Base from '../layouts/Base.astro';
+import { SITE } from '../lib/site';
+---
+<Base title={`Page not found | ${SITE.name}`} description="This address has no page.">
+  <div class="page">
+    <h1 class="statement">There is no page at this address.</h1>
+    <p class="none">It may have moved when the site was rebuilt. <a href="/#articles">Browse all articles</a></p>
+  </div>
+</Base>

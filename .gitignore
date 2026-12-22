@@ -1,1 +1,3 @@
-/.quarto/
+node_modules/
+dist/
+.astro/

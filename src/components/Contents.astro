@@ -1,0 +1,81 @@
+---
+interface Entry { depth: number; id: string; num?: string; html: string }
+interface Props { items: Entry[]; label: string }
+const { items, label } = Astro.props;
+const list: (Entry & { kids: Entry[] })[] = [];
+let inSection = false;
+for (const i of items) {
+  if (i.depth === 2) inSection = true;
+  if (i.depth === 2 || !inSection) list.push({ ...i, kids: [] }); // subheadings before the first section stand alone
+  else list.at(-1)!.kids.push(i);
+}
+---
+{list.length > 1 && (
+  <nav class="toc" aria-label={label}>
+    <button class="toc-bar" type="button" aria-expanded="false" aria-controls="toc-list">
+      <span class="n"></span>
+      <span class="label">{label}</span>
+      <svg width="14" height="9" viewBox="0 0 14 9" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M1 1.2 7 7.4l6-6.2"></path></svg>
+    </button>
+    <ol class="toc-list" id="toc-list">
+      {list.map((i) => (
+        <li>
+          <a href={`#${i.id}`}><span class="n">{i.num}</span><span set:html={i.html} /></a>
+          {i.kids.length > 0 && <ol>{i.kids.map((k) => <li><a href={`#${k.id}`}><span class="n">{k.num}</span><span set:html={k.html} /></a></li>)}</ol>}
+        </li>
+      ))}
+    </ol>
+  </nav>
+)}
+
+<script>
+  const toc = document.querySelector<HTMLElement>('.toc');
+  if (toc) {
+    const bar = toc.querySelector<HTMLButtonElement>('.toc-bar')!;
+    const list = toc.querySelector<HTMLElement>('.toc-list')!;
+    const links = [...list.querySelectorAll('a')];
+    const heads = links.map((a) => document.getElementById(decodeURIComponent(a.hash.slice(1)))!);
+    const num = bar.querySelector('.n')!;
+    const label = bar.querySelector('.label')!;
+    const rest = label.innerHTML;
+    let current = -2;
+
+    const update = () => {
+      let lo = 0, hi = heads.length; // headings are in document order
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (heads[mid].getBoundingClientRect().top < 130) lo = mid + 1; else hi = mid;
+      }
+      const at = lo - 1;
+      if (at === current) return;
+      links[current]?.removeAttribute('aria-current');
+      list.querySelectorAll('.open').forEach((e) => e.classList.remove('open'));
+      current = at;
+      const link = links[at];
+      num.textContent = link?.querySelector('.n')!.textContent ?? '';
+      label.innerHTML = link ? link.lastElementChild!.innerHTML : rest;
+      if (!link) return;
+      link.setAttribute('aria-current', 'true');
+      for (let li = link.closest('li'); li; li = li.parentElement!.closest('li')) li.classList.add('open');
+      const top = link.offsetTop - list.offsetTop;
+      if (top < list.scrollTop + 40 || top > list.scrollTop + list.clientHeight - 90) list.scrollTop = top - list.clientHeight / 3;
+    };
+    let queued = false;
+    const onScroll = () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => { queued = false; update(); });
+    };
+    addEventListener('scroll', onScroll, { passive: true });
+    addEventListener('resize', onScroll);
+    update();
+
+    const open = (v: boolean) => bar.setAttribute('aria-expanded', String(v));
+    bar.addEventListener('click', () => open(bar.getAttribute('aria-expanded') !== 'true'));
+    list.addEventListener('click', (e) => (e.target as Element).closest('a') && open(false));
+    document.addEventListener('click', (e) => !toc.contains(e.target as Node) && open(false));
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && bar.getAttribute('aria-expanded') === 'true') { open(false); bar.focus(); }
+    });
+  }
+</script>

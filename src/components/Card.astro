@@ -1,0 +1,21 @@
+---
+import { Image } from 'astro:assets';
+import { fmtDate, fullTitle, url, type Post } from '../lib/posts';
+import { topicId } from '../lib/topics';
+
+interface Props { post: Post; hidden?: boolean }
+const { post, hidden } = Astro.props;
+const { cover, date, description, draft, lang, title, topic } = post.data;
+---
+<article class="card" hidden={hidden} data-id={post.id} data-topic={topicId(topic)} data-lang={lang}>
+  <div class="plate" style={hidden ? undefined : `view-transition-name: cover-${post.id}`}>
+    {cover && <Image src={cover} alt="" widths={[420, 640, 860]} sizes="(max-width: 620px) 92vw, (max-width: 960px) 46vw, 400px" />}
+  </div>
+  <p class="facts">
+    <span>{topic}</span><time datetime={date.toISOString().slice(0, 10)}>{fmtDate(date)}</time>
+    {lang === 'zh' && <span lang="zh">中文</span>}
+    {draft && <span>Draft</span>}
+  </p>
+  <h3 lang={lang}><a href={url(post)}>{fullTitle(title)}</a></h3>
+  <p class="desc" lang={lang}>{description}</p>
+</article>

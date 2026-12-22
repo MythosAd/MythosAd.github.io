@@ -1,0 +1,8 @@
+---
+// In .mdx articles, wrap a Markdown table: <Table caption="…"> … </Table>
+interface Props { caption: string }
+---
+<figure class="tab">
+  <figcaption>{Astro.props.caption}</figcaption>
+  <slot />
+</figure>

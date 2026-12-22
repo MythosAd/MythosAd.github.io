@@ -1,0 +1,75 @@
+---
+import '../styles/global.css';
+import { SITE } from '../lib/site';
+
+interface Props {
+  title: string;
+  description: string;
+  lang?: 'en' | 'zh';
+  image?: string;
+  article?: { date: Date; author: string };
+  bodyClass?: string;
+}
+const { title, description, lang = 'en', image = '/og.png', article, bodyClass } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site).href;
+const og = new URL(image, Astro.site).href;
+const nav = [
+  ['Articles', '/#articles'],
+  ['About', '/about/'],
+  ['GitHub', SITE.github],
+];
+---
+<!doctype html>
+<html lang={lang === 'zh' ? 'zh-CN' : 'en'}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="alternate" type="application/rss+xml" title={SITE.name} href="/rss.xml" />
+    <link rel="preload" href="/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin />
+    <meta name="theme-color" content="#faf9f5" />
+    <meta property="og:site_name" content={SITE.name} />
+    <meta property="og:type" content={article ? 'article' : 'website'} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={og} />
+    <meta name="twitter:card" content="summary_large_image" />
+    {article && (
+      <>
+        <meta property="article:published_time" content={article.date.toISOString()} />
+        <meta name="citation_title" content={title} />
+        <meta name="citation_author" content={article.author} />
+        <meta name="citation_publication_date" content={article.date.toISOString().slice(0, 10).replaceAll('-', '/')} />
+      </>
+    )}
+    <slot name="head" />
+  </head>
+  <body class={bodyClass}>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="site-head page" lang="en">
+      <a class="brand" href="/"><b>{SITE.name}</b><span>{SITE.tagline}</span></a>
+      <nav aria-label="Site">
+        {nav.map(([label, href]) => <a href={href} aria-current={Astro.url.pathname === href ? 'page' : undefined}>{label}</a>)}
+      </nav>
+    </header>
+    <main id="main"><slot /></main>
+    <footer class="site-foot" lang="en">
+      <div class="page">
+        <div>
+          <b>{SITE.name}</b>
+          <p>{SITE.tagline}</p>
+        </div>
+        <ul>
+          <li><a href="/#articles">Articles</a></li>
+          <li><a href="/about/">About</a></li>
+          <li><a href="/rss.xml">RSS</a></li>
+          <li><a href={SITE.github}>GitHub</a></li>
+        </ul>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -1,0 +1,21 @@
+---
+// In .mdx articles: <Figure src={imported} alt="…" caption="…" wide />
+// Or put any markup inside instead of `src`, for example an interactive chart.
+import type { ImageMetadata } from 'astro';
+import { Image } from 'astro:assets';
+
+interface Props {
+  src?: ImageMetadata;
+  alt?: string;
+  caption?: string;
+  wide?: boolean;
+  pad?: boolean; // white margin around diagrams
+}
+const { src, alt = '', caption, wide, pad } = Astro.props;
+const vector = src?.format === 'svg';
+---
+<figure class:list={[{ wide, pad, vector }]}>
+  {src && (vector ? <img src={src.src} width={src.width} height={src.height} alt={alt} loading="lazy" /> : <Image src={src} alt={alt} widths={[680, 1020, 1360, 1880]} sizes={wide ? '(max-width: 1120px) 94vw, 950px' : '(max-width: 720px) 94vw, 680px'} />)}
+  <slot />
+  {(caption || Astro.slots.has('caption')) && <figcaption>{caption}<slot name="caption" /></figcaption>}
+</figure>

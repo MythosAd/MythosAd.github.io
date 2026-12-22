@@ -1,0 +1,37 @@
+---
+// Small marks for the four topics, drawn from the same shapes as the covers.
+interface Props { topic: string }
+const { topic } = Astro.props;
+const r = (n: number) => n.toFixed(2);
+const path = (n: number, f: (u: number) => [number, number]) =>
+  Array.from({ length: n + 1 }, (_, i) => f(i / n)).map(([x, y], i) => `${i ? 'L' : 'M'}${r(x)} ${r(y)}`).join('');
+
+const adv = [1, 2, 4].map((k) => path(60, (u) => {
+  const p = 0.02 + 0.98 * u, a = (1 - p) ** k;
+  return [4 + 36 * p, Math.max(3, 22 - 7.5 * Math.sqrt(a / (1 - a)))];
+}));
+const loops = path(420, (u) => {
+  const t = 2 * Math.PI * u;
+  return [22 + 11.5 * Math.cos(t) + 7 * Math.cos(9 * t), 22 + 11.5 * Math.sin(t) + 7 * Math.sin(9 * t)];
+});
+const spiral = path(200, (u) => {
+  const t = 2 * Math.PI * 2.9 * u, a = 1.6 * Math.exp(0.139 * t);
+  return [21 + a * Math.cos(t), 22 + a * Math.sin(t)];
+});
+const row = (n: number, y: number) => Array.from({ length: n }, (_, i) => [22 + (i - (n - 1) / 2) * (n > 5 ? 6.2 : 11), y]);
+const [ins, mid, out] = [row(6, 38), row(3, 21), row(1, 6)];
+---
+<svg viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  {topic === 'Reinforcement learning' && <g>{adv.map((d) => <path d={d} />)}<path d="M4 22H40M4 22C14 26 34 27 38 41" /></g>}
+  {topic === 'Architecture' && <path d={loops} stroke-width="1.2" />}
+  {topic === 'Theory' && (
+    <g>
+      <g stroke-width="1">
+        {ins.flatMap((a) => mid.map((b) => <path d={`M${a}L${b}`} />))}
+        {mid.map((a) => <path d={`M${a}L${out[0]}`} />)}
+      </g>
+      {[...ins, ...mid, ...out].map(([x, y], i) => <circle cx={x} cy={y} r={i < 6 ? 1.6 : 3} fill={i < 6 ? 'currentColor' : 'var(--paper)'} />)}
+    </g>
+  )}
+  {topic === 'Agents' && <g><path d={spiral} /><circle cx="21" cy="22" r="1.6" fill="currentColor" /></g>}
+</svg>

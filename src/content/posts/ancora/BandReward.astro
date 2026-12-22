@@ -1,0 +1,89 @@
+---
+// Expected Proposer reward E[1(m = 1)] = K p (1 - p)^(K - 1) for m ~ Binomial(K, p).
+const [W, H, L, R, T, B] = [680, 340, 46, 14, 26, 50];
+const f = (k: number, p: number) => k * p * (1 - p) ** (k - 1);
+const x = (p: number) => L + p * (W - L - R);
+const y = (v: number) => H - B - (v / 0.5) * (H - B - T);
+const line = (k: number) => Array.from({ length: 201 }, (_, i) => `${i ? 'L' : 'M'}${x(i / 200).toFixed(1)} ${y(f(k, i / 200)).toFixed(1)}`).join('');
+const K = 8;
+---
+<div class="band" data-k={K}>
+  <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Expected Proposer reward against Solver pass rate. The curve peaks where the pass rate is one over K.">
+    {[0, 0.25, 0.5].map((v) => <g><line class="grid" x1={L} x2={W - R} y1={y(v)} y2={y(v)} /><text x={L - 10} y={y(v) + 4.5} text-anchor="end">{v}</text></g>)}
+    {[0, 0.25, 0.5, 0.75, 1].map((p) => <text x={x(p)} y={H - B + 24} text-anchor={p === 1 ? 'end' : p ? 'middle' : 'start'}>{p * 100}%</text>)}
+    <text class="name" x={L} y={14}>Expected reward</text>
+    <text class="name" x={x(0.5)} y={H - 1} text-anchor="middle">Solver pass rate p</text>
+    <text class="read" x={W - R} y={14} text-anchor="end"></text>
+    <path class="ghost" d={line(K)} />
+    <path class="curve" d={line(K)} />
+    <line class="cross" y1={T} y2={H - B} visibility="hidden" />
+    <circle class="probe" r="5" visibility="hidden" />
+    <g class="peak"><circle cx={x(1 / K)} cy={y(f(K, 1 / K))} r="5.5" /><text x={x(1 / K) + 14} y={y(f(K, 1 / K)) - 6}>Peak at p = 12.5%</text></g>
+    <text class="ref" x={x(0.42)} y={y(f(K, 0.42)) - 10} visibility="hidden">K = 8, as reported</text>
+  </svg>
+  <div class="controls">
+    <label for="band-k">Solver attempts per proposal</label>
+    <input id="band-k" type="range" min="2" max="16" value={K} />
+    <output for="band-k">K = {K}</output>
+  </div>
+</div>
+
+<style>
+  .band { background: #fff; border-radius: 8px; padding: 22px 24px 18px; font-family: var(--sans); }
+  svg { width: 100%; overflow: visible; touch-action: pan-y; cursor: crosshair; }
+  text { font: 400 13px var(--sans); fill: var(--ink-2); }
+  .name { fill: var(--ink-3); }
+  .grid { stroke: var(--rule); stroke-width: 1; }
+  .curve { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-linejoin: round; }
+  .ghost { fill: none; stroke: var(--rule-2); stroke-width: 1.5; }
+  .cross { stroke: var(--ink-3); stroke-width: 1; }
+  .probe, .peak circle { fill: var(--accent); stroke: #fff; stroke-width: 2; }
+  .peak text { fill: var(--ink); font-weight: 600; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--rule); font-size: 14px; line-height: 1.4; }
+  input { flex: 0 1 190px; accent-color: var(--accent); }
+  output { min-width: 3.6em; font-weight: 600; }
+  .read { fill: var(--ink); }
+  @media (max-width: 620px) { .band { padding: 16px 14px; } text { font-size: 19px; } }
+</style>
+
+<script>
+  const [W, H, L, R, T, B] = [680, 340, 46, 14, 26, 50];
+  const f = (k: number, p: number) => k * p * (1 - p) ** (k - 1);
+  const x = (p: number) => L + p * (W - L - R);
+  const y = (v: number) => H - B - (v / 0.5) * (H - B - T);
+  const pct = (p: number) => `${(p * 100).toFixed(p * 100 % 1 ? 1 : 0)}%`;
+
+  for (const box of document.querySelectorAll<HTMLElement>('.band')) {
+    const $ = <E extends Element>(s: string) => box.querySelector<E>(s)!;
+    const svg = $<SVGSVGElement>('svg'), curve = $('.curve'), dot = $('.peak circle'), label = $('.peak text'), ref = $('.ref');
+    const cross = $('.cross'), probe = $('.probe'), out = $<HTMLOutputElement>('output'), input = $<HTMLInputElement>('input'), read = $('.read');
+    let k = Number(box.dataset.k);
+    let at: number | null = null;
+    const set = (e: Element, a: Record<string, string | number>) => Object.entries(a).forEach(([n, v]) => e.setAttribute(n, String(v)));
+
+    const draw = () => {
+      const top = f(k, 1 / k);
+      curve.setAttribute('d', Array.from({ length: 201 }, (_, i) => `${i ? 'L' : 'M'}${x(i / 200).toFixed(1)} ${y(f(k, i / 200)).toFixed(1)}`).join(''));
+      set(dot, { cx: x(1 / k), cy: y(top) });
+      set(label, { x: x(1 / k) + 14, y: y(top) - 6 });
+      label.textContent = `Peak at p = ${pct(1 / k)}`;
+      ref.setAttribute('visibility', k === 8 ? 'hidden' : 'visible');
+      out.textContent = `K = ${k}`;
+      const seen = at === null ? 'hidden' : 'visible';
+      set(cross, { visibility: seen });
+      set(probe, { visibility: seen });
+      if (at === null) { read.textContent = ''; return; }
+      set(cross, { x1: x(at), x2: x(at) });
+      set(probe, { cx: x(at), cy: y(f(k, at)) });
+      read.textContent = `p = ${Math.round(at * 100)}%, expected reward ${f(k, at).toFixed(3)}`;
+    };
+    input.addEventListener('input', () => { k = Number(input.value); draw(); });
+    svg.addEventListener('pointermove', (e) => {
+      const r = svg.getBoundingClientRect();
+      const p = ((e.clientX - r.left) / r.width * W - L) / (W - L - R);
+      at = Math.round(Math.min(1, Math.max(0, p)) * 100) / 100;
+      draw();
+    });
+    svg.addEventListener('pointerleave', () => { at = null; draw(); });
+  }
+</script>

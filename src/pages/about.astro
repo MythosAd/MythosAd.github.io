@@ -1,0 +1,51 @@
+---
+import '../styles/home.css';
+import Base from '../layouts/Base.astro';
+import { SITE } from '../lib/site';
+
+const works = [
+  {
+    year: '2026',
+    title: 'ANCORA: Learning to Question via Manifold-Anchored Self-Play for Verifiable Reasoning',
+    note: 'One policy proposes formal specifications and solves them, with the Verus verifier as the only source of reward. arXiv preprint.',
+    links: [['Paper', 'https://arxiv.org/abs/2604.27644'], ['Code', 'https://github.com/MythosAd/ANCORA']],
+  },
+  {
+    year: '2026',
+    title: 'ANCORA on cuda.tile',
+    note: 'A Windows-first, single-GPU system for SFT and on-policy GRPO, built mostly from hand-written cuda.tile kernels, without PyTorch.',
+    links: [['Code', 'https://github.com/MythosAd/ancora-cutile']],
+  },
+  {
+    year: '2024',
+    title: 'GRAformer: A gated residual attention transformer for multivariate time series forecasting',
+    note: 'Neurocomputing 581, 127466. With Yutian Wang, Bing Yang and Jun Chen.',
+    links: [['Paper', 'https://www.sciencedirect.com/science/article/abs/pii/S0925231224002376'], ['Code', 'https://github.com/MythosAd/GRAformer']],
+  },
+];
+---
+<Base title={`About | ${SITE.name}`} description="Chengcao Yang is an independent researcher working on reinforcement learning for language models.">
+  <div class="page">
+    <h1 class="statement">I study how language models learn from tasks they set themselves.</h1>
+    <div class="about">
+      <h2>About</h2>
+      <div class="lede">
+        <p>I’m Chengcao Yang (杨诚操), an independent researcher working on reinforcement learning for language models: how tasks are generated, how rewards are shaped, and what lets a model keep improving once the human-written data runs out.</p>
+        <p>This site holds derivations, paper notes and technical reports. New articles are in English; earlier ones are in Chinese. You can reach me through <a href={SITE.github}>GitHub</a>.</p>
+      </div>
+      <h2>Selected work</h2>
+      <ul class="works">
+        {works.map((w) => (
+          <li>
+            <span class="yr">{w.year}</span>
+            <div>
+              <b>{w.title}</b>
+              <p>{w.note}</p>
+              <span class="links">{w.links.map(([label, href]) => <a href={href}>{label}</a>)}</span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </div>
+</Base>

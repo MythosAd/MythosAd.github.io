@@ -1,0 +1,89 @@
+/* Fonts: Schibsted Grotesk, Source Serif 4, JetBrains Mono. All SIL OFL 1.1, self-hosted. */
+@font-face { font-family: 'Schibsted Grotesk'; font-weight: 400 700; font-display: swap; src: url('/fonts/schibsted-grotesk.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Schibsted Grotesk'; font-weight: 400 700; font-display: swap; src: url('/fonts/schibsted-grotesk-ext.woff2') format('woff2'); unicode-range: U+0100-02BA, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Source Serif 4'; font-weight: 400 700; font-display: swap; src: url('/fonts/source-serif-4.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: 'Source Serif 4'; font-weight: 400 700; font-style: italic; font-display: swap; src: url('/fonts/source-serif-4-italic.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212; }
+@font-face { font-family: 'Source Serif 4'; font-weight: 400 700; font-display: swap; src: url('/fonts/source-serif-4-ext.woff2') format('woff2'); unicode-range: U+0100-02BA, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: 'Source Serif 4'; font-weight: 400 700; font-display: swap; src: url('/fonts/source-serif-4-greek.woff2') format('woff2'); unicode-range: U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03FF; }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 400 600; font-display: swap; src: url('/fonts/jetbrains-mono.woff2') format('woff2'); }
+/* In Chinese text, quotes and dashes are full width, so they come from the Chinese font. */
+@font-face { font-family: 'Hei Punct'; font-weight: 400 700; src: local('PingFang SC'), local('PingFangSC-Regular'), local('Microsoft YaHei'), local('MicrosoftYaHei'), local('Noto Sans SC'), local('Noto Sans CJK SC'); unicode-range: U+2014, U+2018-2019, U+201C-201D, U+2026; }
+
+:root {
+  --paper: #faf9f5;
+  --well: #f3f1e9;
+  --rule: #dedcd1;
+  --rule-2: #b9b6a9;
+  --ink: #141413;
+  --ink-2: #5e5d59;
+  --ink-3: #73726c;
+  --accent: #3d53b0;
+  --mark: #f3d98b;
+  --sans: 'Schibsted Grotesk', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'Noto Sans CJK SC', system-ui, sans-serif;
+  --serif: 'Source Serif 4', 'Report Song', 'Songti SC', 'Noto Serif CJK SC', Georgia, serif;
+  --mono: 'JetBrains Mono', ui-monospace, Consolas, 'Microsoft YaHei', monospace;
+  --gut: clamp(20px, 4.2vw, 56px);
+  color-scheme: light;
+}
+:lang(zh) {
+  --sans: 'Hei Punct', 'Schibsted Grotesk', 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', 'Noto Sans CJK SC', system-ui, sans-serif;
+  --serif: 'Song Punct', 'Source Serif 4', 'Report Song', 'Songti SC', 'Noto Serif CJK SC', Georgia, serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--paper); scroll-padding-top: 84px; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 16px/1.5 var(--sans); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; font-synthesis: none; }
+:lang(zh) { font-synthesis: weight; text-autospace: normal; text-spacing-trim: trim-start; line-break: strict; }
+h1, h2, h3, h4, p, ol, ul, dl, dd, figure, blockquote, pre { margin: 0; padding: 0; }
+img, svg { display: block; max-width: 100%; height: auto; }
+a { color: inherit; }
+button, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
+::selection { background: var(--mark); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.skip { position: absolute; left: var(--gut); top: -60px; background: var(--ink); color: var(--paper); padding: 10px 16px; border-radius: 6px; z-index: 20; }
+.skip:focus { top: 12px; }
+.page { width: 100%; max-width: 1336px; margin-inline: auto; padding-inline: var(--gut); }
+
+/* Header */
+.site-head { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; padding-block: 26px 24px; }
+.brand { display: flex; align-items: baseline; gap: 12px; text-decoration: none; }
+.brand b { font-size: 21px; letter-spacing: -.02em; }
+.brand span { font-size: 14.5px; color: var(--ink-2); }
+.site-head nav { display: flex; gap: clamp(16px, 2.4vw, 30px); font-size: 15px; }
+.site-head nav a { text-decoration: none; text-underline-offset: 6px; text-decoration-thickness: 1px; }
+.site-head nav a:hover, .site-head nav a[aria-current] { text-decoration-line: underline; }
+
+/* Footer */
+.site-foot { margin-top: clamp(96px, 12vw, 168px); background: var(--ink); color: var(--paper); }
+.site-foot .page { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 40px 64px; padding-block: 56px 64px; }
+.site-foot b { display: block; font-size: 28px; letter-spacing: -.02em; line-height: 1.2; }
+.site-foot p { margin-top: 8px; color: #b0aea5; font-size: 15px; }
+.site-foot ul { list-style: none; display: flex; flex-wrap: wrap; gap: 10px 30px; font-size: 15px; align-self: end; }
+.site-foot a { text-decoration: none; text-underline-offset: 5px; }
+.site-foot a:hover { text-decoration: underline; }
+.site-foot :focus-visible { outline-color: var(--mark); }
+
+/* Article cards */
+.card { position: relative; }
+.card a { text-decoration: none; }
+.card a::after { content: ''; position: absolute; inset: 0; }
+.card a:focus-visible { outline: none; }
+.card:has(a:focus-visible) { outline: 2px solid var(--accent); outline-offset: 6px; border-radius: 4px; }
+.plate { aspect-ratio: 8 / 5; border-radius: 5px; overflow: hidden; background: var(--well); }
+.plate img { width: 100%; height: 100%; object-fit: cover; }
+.facts { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+.card .facts { margin-top: 14px; }
+.card h3 { margin-top: 6px; font-size: 19px; line-height: 1.32; font-weight: 700; letter-spacing: -.008em; text-wrap: pretty; }
+.card h3:lang(zh) { font-size: 18px; line-height: 1.45; letter-spacing: 0; }
+.card:hover h3 { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 4px; }
+.card p.desc { margin-top: 8px; font-size: 15px; line-height: 1.55; color: var(--ink-2); text-wrap: pretty; }
+.card p.desc:lang(zh) { font-size: 14.5px; line-height: 1.7; }
+.cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 60px clamp(24px, 2.8vw, 40px); }
+@media (max-width: 960px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px 24px; } }
+@media (max-width: 620px) { .cards { grid-template-columns: 1fr; gap: 44px; } .brand span { display: none; } }
+
+/* The cover grows from the list into the article when the browser supports it. */
+@view-transition { navigation: auto; }
+::view-transition-group(*) { animation-duration: .32s; animation-timing-function: cubic-bezier(.3, 0, .1, 1); }
+@media (prefers-reduced-motion: reduce) { @view-transition { navigation: none; } }
