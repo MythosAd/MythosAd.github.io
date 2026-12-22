@@ -48,7 +48,7 @@ button, input { font: inherit; color: inherit; }
 /* Header */
 .site-head { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; padding-block: 26px 24px; }
 .brand { display: flex; align-items: baseline; gap: 12px; text-decoration: none; }
-.brand b { font-size: 21px; letter-spacing: -.02em; }
+.brand b { font-size: 21px; letter-spacing: -.02em; white-space: nowrap; }
 .brand span { font-size: 14.5px; color: var(--ink-2); }
 .site-head nav { display: flex; gap: clamp(16px, 2.4vw, 30px); font-size: 15px; }
 .site-head nav a { text-decoration: none; text-underline-offset: 6px; text-decoration-thickness: 1px; }
@@ -82,6 +82,8 @@ button, input { font: inherit; color: inherit; }
 .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 60px clamp(24px, 2.8vw, 40px); }
 @media (max-width: 960px) { .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px 24px; } }
 @media (max-width: 620px) { .cards { grid-template-columns: 1fr; gap: 44px; } .brand span { display: none; } }
+@media (max-width: 420px) { .site-head { gap: 14px; } .brand b { font-size: 18px; } .site-head nav { gap: 14px; } }
+@media (max-width: 350px) { .site-head { gap: 10px; } .brand b { font-size: 16px; } .site-head nav { gap: 10px; font-size: 14px; } }
 
 /* The cover grows from the list into the article when the browser supports it. */
 @view-transition { navigation: auto; }
