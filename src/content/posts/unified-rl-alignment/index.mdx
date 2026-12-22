@@ -1,0 +1,152 @@
+---
+title: "The ratio problem: what PPO, GRPO, GSPO and CISPO each give up"
+description: "The answers in a training batch were written by an earlier version of the model. The exact correction for that is useless on long answers, so every algorithm keeps a piece of it. Here each piece is measured on problems small enough to solve exactly."
+date: 2025-08-15
+updated: 2026-12-22
+topic: Reinforcement learning
+cover: ./cover.png
+coverCaption: "Simulated importance weights as answers get longer, from left to right. The product of the token ratios (dark) spreads without limit; its geometric mean (light) settles."
+tldr: "A batch is written by one policy and used to train another. The exact correction multiplies one ratio per token and is worthless after a few thousand tokens. PPO and GRPO keep the token's own ratio, GSPO keeps an average so close to one that it acts only as a gauge, and CISPO caps the ratio without ever switching a token off. On small problems solved exactly, the unbiased weight has twice the error of the token ratio, and the clipped one ends up pointing backwards."
+---
+
+import data from './data.json';
+
+A reinforcement learning step on a language model has an awkward property: the answers it learns from were written by an earlier model. Generating answers is expensive, so each batch serves several updates. After the first update, the model being trained is no longer the one that wrote the data.
+
+The repair for this is old and exact. Weight each answer by how much more likely the new model is to write it than the old one was. For long answers the exact repair is also useless. PPO, GRPO, GSPO and CISPO all start from that fact. They differ in which part of the correction they keep, and so in what they give up.
+
+This article puts each of them on one line. Then it measures what each one loses, on problems small enough that nothing has to be estimated.
+
+## The exact weight, and why nobody uses it
+
+A model writes an answer one token at a time, so the probability of the answer is a product. The exact weight is a product too:
+
+$$
+W = \rho_1 \rho_2 \cdots \rho_T, \qquad \rho_t = \frac{\pi_{\text{new}}(o_t \mid o_{<t})}{\pi_{\text{old}}(o_t \mid o_{<t})} .
+$$
+
+Products of many factors behave badly. If the new model is one percent more confident at every token, an answer of 1,000 tokens gets the weight $1.01^{1000} \approx 21{,}000$. More to the point, let the logarithm of a single ratio have standard deviation $s$. Then only a fraction of about
+
+$$
+e^{-T s^2}
+$$
+
+of the batch still counts, because a few answers carry almost all the weight.
+
+| Typical log ratio $s$ | 1,000 tokens | 4,000 tokens |
+|:--|--:|--:|
+| 0.02 | 67% | 20% |
+| 0.05 | 8% | 0.005% |
+
+The exponent is a familiar quantity. For small $s$, $T s^2 / 2$ is the KL divergence between the old and the new policy over a whole answer, measured in nats. I will call it the *drift*. One nat of drift leaves about 14% of the batch. Everything below is a way of living with drift.
+
+## One line each
+
+All these methods add up the same terms, an advantage times $\nabla \log \pi(o_t)$ for every token. They differ in the weight in front.
+
+<Table caption="The weight that each method puts on a token, and what it costs.">
+
+| Method | Weight on token $t$ | Gives up |
+|:--|:--|:--|
+| Exact | $W$ | Nothing, but its variance grows like $e^{Ts^2}$ |
+| No correction | $1$ | The size of the step, and some of its direction |
+| PPO, GRPO | $\rho_t$, or 0 once the token has moved far enough | The rest of the answer, then the tokens that moved |
+| GSPO | $W^{1/T}$, or 0 once the answer has moved far enough | Nearly all of the correction |
+| CISPO | $\min(\rho_t, c)$, never 0 | The brake |
+
+</Table>
+
+**PPO and GRPO** keep the ratio of the token itself and drop the rest of the product [@shao2024deepseekmath]. This is sometimes called inconsistent, since a payment for the whole answer is multiplied by the ratio of one token. I called it that in the first version. It is better described as a first-order approximation. At the old policy every ratio is 1 and all rows of the table agree, so the first step on a batch is exact, and each further step is a little less so. The clip then switches off any token whose ratio has moved more than 20%, say, in the direction its advantage asks for.
+
+**[GSPO](https://arxiv.org/abs/2507.18071)** takes the $T$-th root of the product. This looks like a tamer estimate of $W$. It is a different quantity: the exponential of the *average* log ratio, which for long answers is always close to 1. With $s = 0.02$ and $T = 4000$ it strays from 1 by about $3 \times 10^{-4}$, and the paper clips it at $3 \times 10^{-4}$ below 1 and $4 \times 10^{-4}$ above. As a weight it does next to nothing. As a gauge it does something useful: it tells when a whole answer has moved enough to be left alone.
+
+**CISPO**, from the [MiniMax-M1](https://arxiv.org/abs/2506.13585) report, multiplies by the ratio but limits how large the ratio may get. No token is ever switched off, including the rare ones that clipping tends to silence.
+
+Newer variants fill in the space between these. [SAPO](https://arxiv.org/abs/2511.20347) replaces the clip by a smooth gate, and [VESPO](https://arxiv.org/abs/2602.10693) shapes the whole-answer ratio with a curve that goes to zero for extreme values.
+
+## What each one loses
+
+We can check these descriptions without any sampling. Take a policy with 3 tokens and answers of 9 tokens. There are 19,683 possible answers, so every average is a finite sum. We let the policy drift along its true gradient, as repeated steps on one batch would, and compare each weighted average with the true gradient at the new policy. The table shows medians over twelve problems with three kinds of reward.
+
+<Table caption="After a drift of 0.3 nats. Direction is the cosine with the true gradient. Bias, spread and error are relative to its length.">
+
+| Weight | Bias | Direction | Spread of one answer | Error with 64 answers |
+|:--|--:|--:|--:|--:|
+| Whole-answer ratio | 0% | 1.00 | 10.4 | 130% |
+| None | 35% | 0.97 | 3.0 | 73% |
+| Token ratio | 31% | 0.98 | 3.2 | 60% |
+| Token ratio, capped | 31% | 0.99 | 3.0 | 64% |
+| Geometric mean, unclipped | 31% | 0.97 | 3.1 | 71% |
+| Token ratio, clipped at 20% | 153% | −0.84 | 2.7 | 157% |
+
+</Table>
+
+<Figure caption="Error of a gradient estimated from 64 answers as the policy drifts away from the one that wrote them. Median of twelve problems, computed exactly.">
+<Plot
+  alt="Relative error against drift in nats. The whole-sequence ratio rises from 72 to 441 percent. The token ratio stays between 56 and 70 percent. No ratio rises slowly to 85 percent. The clipped token ratio jumps above 100 percent."
+  x={{ label: 'Drift between the two policies, nats per answer', min: 0, max: 1, ticks: [0, 0.25, 0.5, 0.75, 1] }}
+  y={{ label: 'Error relative to the true gradient', min: 0, max: 3, ticks: [0, 1, 2, 3], names: ['0', '100%', '200%', '300%'] }}
+  series={[
+    { name: 'Whole-answer ratio', data: data['whole-sequence ratio'], tone: 'grey', at: 0.5, side: 'left' },
+    { name: 'Clipped token ratio', data: data['token ratio, clipped'], tone: 'ochre', at: 0.8, side: 'above' },
+    { name: 'No ratio', data: data['no ratio'], tone: 'ink', dash: true, at: 0.32, side: 'above' },
+    { name: 'Token ratio', data: data['token ratio'], at: 0.87, side: 'below' },
+  ]}
+/>
+</Figure>
+
+**The unbiased weight is a poor estimate.** It has no bias at any drift, yet at 0.3 nats its error is twice that of the token ratio, because its spread has grown. Being right on average is of little use when 64 answers have to carry the step.
+
+**Ignoring the ratio costs less than one would think.** With no correction at all the direction is still within 0.97. What suffers is the size of the step. This supports the common practice of using a batch once or twice with no ratio at all.
+
+**A clipped step is a brake, and then a reverse gear.** Once the policy has drifted, the tokens that moved as intended are switched off. The tokens that remain are those that moved the *other* way, and they pull back. In all twelve problems, at 0.3 nats, what was left of the clipped gradient pointed away from the true one. For a method whose purpose is to stop a batch from being overused, this is a feature. It also means that late in a batch a clipped step is no longer following the objective, only undoing side effects.
+
+The problems are tiny. Answers have nine tokens and the policies twelve parameters, so the percentages will not carry over to a language model. The signs of these effects follow from the definitions, and there is no reason for them to go away.
+
+## Two divisions that are easy to overlook
+
+Two other choices are often buried in the same line of code, and they matter as much as the ratio. The analysis of both is due to the Dr. GRPO paper [@liu2025understanding], not to [DAPO](https://arxiv.org/abs/2503.14476), as the first version of this article had it.
+
+**Dividing by the length of the answer.** The policy gradient of an answer is a *sum* over its tokens. GRPO's loss averages each answer over its own length instead, so a wrong answer of 10,000 tokens is pushed down with the same total force as a wrong answer of 100. Each of its tokens is discouraged a hundred times less, so long mistakes get off lightly. Long right answers are shortchanged in the same way. The $1/T$ in GSPO's exponent has the same effect, and a later variant, [LUSPO](https://arxiv.org/abs/2602.05261), multiplies the length back in.
+
+| Normalized by | Used in |
+|:--|:--|
+| Each answer's own length | GRPO, SAPO |
+| Total tokens in the batch | DAPO, CISPO, VESPO |
+| A constant | Dr. GRPO |
+
+The last two rows leave the relative weight of tokens alone, which is what the policy gradient asks for.
+
+**Dividing by the standard deviation of the rewards.** This looks like a matter of scale. It changes the objective, and [Advantage curves](/posts/implicit-reward/) works out into what.
+
+## How much drift is too much
+
+If one number decides whether a batch is still usable, it should be the one we watch. Drift adds up over tokens, so holding it constant while answers grow longer means that each token may move less, in proportion to $1/\sqrt{T}$. An answer 16 times longer leaves room for a quarter of the movement per token. A clip range fixed at 0.2 knows nothing about this.
+
+One caution about $T$. Most tokens in a chain of thought are nearly certain. Their ratio stays at 1 and they add nothing to the drift. The length that counts is the number of tokens at which the model had a real choice.
+
+## A proposal: pay confident answers less
+
+The first version ended with a proposal of my own, and I can now say more precisely what it does. For answers with positive advantage, multiply the weight by a factor $f(\pi)$ that falls smoothly from 1 to 0 once the model already gives the answer a probability above some threshold $\tau$. Leave negative advantages alone.
+
+Averaged over the policy, a positive advantage without the factor climbs the total probability of right answers. That goal does not care how the probability is divided among them, and sampling noise then does the dividing: whichever answer gets ahead is sampled more, reinforced more, and soon is the only one left. With the factor, each right answer contributes $\int_0^{\pi} f$ instead of $\pi$. This is a concave function, and a concave goal prefers an even split.
+
+On a toy with ten answers, four of them right, both versions reach 99.9% accuracy. The plain weight ends up using 1.6 of the four right answers on average, the saturating weight with $\tau = 0.5$ uses 2.4. The effect stops at the threshold: once no answer has more than half the probability, nothing pushes toward a finer split. So $\tau$ buys roughly $1/\tau$ surviving answers and no more. I have not tested it on a language model.
+
+## Choosing
+
+The methods are less in competition than their names suggest. Which one to use depends mostly on how stale the batch is.
+
+- **Used once.** All ratios are 1. Any of them will do, and the simplest is reward minus mean, with a constant or token-count normalization.
+- **Used a few times.** Keep the token ratio, with a cap if single tokens run away. Over the whole range measured here its error is the lowest or within a point of it, and the cap costs little.
+- **Written by a model several versions old,** as in asynchronous training. Measure drift per answer and drop or fade the answers that have too much of it. This is the job GSPO's average and VESPO's curve are suited for.
+
+Whatever the choice, the clip range is a statement about drift, and it should change when the answers get longer.
+
+## About this version
+
+The first version, in Chinese, argued that a geometric mean always lies below an arithmetic mean and therefore underestimates the exact weight. The exact weight is a product, not an arithmetic mean, and taking a root moves it toward 1 from either side. The definitions of all methods were checked against their implementation in the TRL library [@trl2026index]. The measurements come from [check.py](https://github.com/MythosAd/MythosAd.github.io/blob/source/src/content/posts/unified-rl-alignment/check.py).
+
+## References
+
+[^ref]

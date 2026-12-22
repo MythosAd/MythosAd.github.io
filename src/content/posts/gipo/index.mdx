@@ -1,0 +1,150 @@
+---
+title: "GIPO: a reward for notes that work with the question covered"
+description: "Good notes let you answer without looking at the question, and give away no more of the question than they have to. Both halves can be measured, and together they make a reward for language models. My first derivation of it paid for noise."
+date: 2025-09-04
+updated: 2026-12-22
+topic: Reinforcement learning
+cover: ./cover.png
+draft: true
+coverCaption: "The information bottleneck (illustration). Whatever the answer needs from the question has to pass through the narrow middle."
+tldr: "A reasoning trace is good if somebody who has not seen the question can answer from it, and if it repeats little of the question. The first is the log-probability of the answer given the trace alone. The second is how much more likely the trace is for a writer who saw the question than for one who did not. Their weighted difference is a lower bound on the information bottleneck and can be used as an ordinary reward. It suits summaries and hand-overs better than scratch work. It has not been tried on a language model."
+---
+
+Here is a test for a page of notes. Cover the question. Can you still find the answer from the notes alone?
+
+If you cannot, something is missing. If you can, ask a second thing: how much of the question could you write down again from the notes? Notes that copy the whole question pass the first test, and nobody has done any work.
+
+Good notes pass the first test and leave little for the second. This article turns that sentence into a reward for language models, called GIPO, for *group information policy optimization*. What follows is a derivation and a toy example. It has not been tried on a real model.
+
+## Five ways to take notes
+
+Let a question consist of six bits, and let the answer be whether the first two differ. The other four have nothing to do with it. A writer sees the question and leaves a note. A reader sees only the note.
+
+Two numbers describe a note. One is what it tells about the answer, $I(r;a)$ in the notation of information theory. There is one bit to be had. The other is what it tells about the question, $I(q;r)$, at most six bits.
+
+| The note | Bits about the question | Bits about the answer | Random bits |
+|:--|--:|--:|--:|
+| Empty | 0 | 0 | 0 |
+| The whole question | 6 | 1 | 0 |
+| The two bits that matter | 2 | 1 | 0 |
+| Whether they differ | 1 | 1 | 0 |
+| Whether they differ, and 40 coin tosses | 1 | 1 | 40 |
+
+The second, third and fourth notes are equally good for finding the answer. What distinguishes them is how much work the writer has done. The first copies, the next selects, and the last has understood the question so well that the reader cannot even tell which of the two bits was set.
+
+The *information bottleneck* makes a score out of this:
+
+$$
+\text{score} = \beta\, I(r;a) - I(q;r).
+$$
+
+The number $\beta$ is an exchange rate. It says how many bits about the question we will accept for one bit about the answer. With $\beta = 5$ the five notes score 0, −1, 3, 4 and 4. Understanding beats selecting, and copying is worse than silence.
+
+## From the score to a reward
+
+For a language model neither quantity can be computed, because both involve averages over all possible notes. But each has a bound that can be computed for a single note [@alemi2016vib].
+
+**About the answer.** Hand the note, without the question, to a reader and look at the probability $\rho(a \mid r)$ that it gives to the right answer. No reader can get more out of a note than there is in it, so
+
+$$
+I(r;a) \;\ge\; H(a) + \mathbb{E}\,\log \rho(a \mid r).
+$$
+
+Here $H(a)$ is how uncertain the answer is before anybody reads anything. It belongs to the data and does not depend on the notes.
+
+**About the question.** Let $\pi(r \mid q)$ be the probability that the writer, who sees the question, produces this note. Let $m(r)$ be the probability that somebody who does *not* see the question would produce it. If the two agree, the note owes nothing to the question. In general
+
+$$
+\mathbb{E}\,\log \frac{\pi(r \mid q)}{m(r)} \;=\; I(q;r) + \mathrm{KL}\big(p(r)\,\|\,m(r)\big) \;\ge\; I(q;r),
+$$
+
+where $p(r)$ is the distribution of notes over all questions. Any $m$ gives a valid bound, and the closer it is to $p$, the tighter.
+
+Put the two together and we have the reward for one note:
+
+$$
+R(q, r, a) = \beta \log \rho(a \mid r) - \log \frac{\pi(r \mid q)}{m(r)}.
+$$
+
+Both inequalities point the same way. The true score is at least as good as what the average of $R$ reports, up to the constant $\beta H(a)$. We may underrate the notes, but we never overrate them.
+
+In code, three passes through a model per note:
+
+```python
+def reward(q, r, a):
+    reader    = logp(a, given=r)          # question covered
+    informed  = logp(r, given=q)          # known from sampling
+    guessing  = logp(r, given=GENERIC)    # a frozen copy
+    return beta * reader - (informed - guessing)
+
+for q, a in batch:
+    notes = sample(model, q, n=8)
+    R = [reward(q, r, a) for r in notes]
+    update(model, notes, advantage=R - mean(R))
+```
+
+The last line explains the word *group*. Several notes are written for the same question, and each is compared with the average of its group, as in GRPO. The difficulty of the question drops out.
+
+The reward contains the writer's own probability, so one might expect an extra term in the gradient. With the reader and $m$ held fixed, that term is zero, because $\mathbb{E}\,\nabla \log \pi = 0$. The reward can then be treated like any other.
+
+## Where my first derivation went wrong
+
+The first version took a shortcut. Mutual information can be written as $I(q;r) = H(r) - H(r \mid q)$, the variety of notes overall minus their variety for a given question. I assumed that the first term hardly changes during training. Then making $I(q;r)$ small means making $H(r \mid q)$ large, and out comes a familiar recipe, the entropy bonus.
+
+Apply it to the table:
+
+| The note | Bottleneck | Entropy bonus |
+|:--|--:|--:|
+| Empty | 0 | 0 |
+| The whole question | −1 | 5 |
+| The two bits that matter | 3 | 5 |
+| Whether they differ | 4 | 5 |
+| Whether they differ, and 40 coin tosses | 4 | 45 |
+
+The entropy bonus cannot tell copying from understanding. And the best note by far is the one with the most noise in it. Tossing coins raises $H(r \mid q)$, but it raises $H(r)$ by just as much. The assumption fails for exactly the behavior that it rewards.
+
+There was a slip as well. On the way, $\beta$ moved from one term to the other, so that the text promised more compression for a larger $\beta$ where the definition gives less.
+
+An entropy bonus has its uses. It keeps a policy from settling too early. It does not make notes concise.
+
+## Cover the question, really
+
+The term $\log \rho(a \mid r)$ is easy to get wrong in practice. The natural way to compute it is to let the model continue its own trace and look at the answer. But then the question is still in the context, and the model can read the answer off the question and ignore the notes. In the toy, all five notes would get full marks, the empty one included. The notes have to be moved to a fresh context, and that costs another pass through the model for every sample.
+
+A second trap is a private language. If the writer and the reader are the same network and are trained together, they can agree on signs that nobody else understands. A frozen reader, or a different model, keeps the notes legible.
+
+## Three prices for a trace
+
+People who want shorter reasoning usually charge for its length. That is a different price, and it hits different things.
+
+<Table caption="What each price discourages in a trace.">
+
+| Price on | What it hits | What gets away |
+|:--|:--|:--|
+| Length | Every token alike, whether needed or not | Nothing |
+| Predictability (an entropy bonus) | Regular, repeatable text | Noise, which it pays for |
+| Information about the question | Copied facts and numbers | Stock phrases, which reveal nothing |
+
+</Table>
+
+"Let me think about this step by step" costs computing time and says nothing about the question. GIPO lets it pass. If the aim is to save computation, charge for tokens. If the aim is a note that somebody else can use, charge for information. The two can be added.
+
+## It does not ask for reasoning
+
+The best note in the toy contains the answer and nothing else. This is no accident of the example. The bottleneck is a theory of messages. It says what should be handed over and is silent about how it was found.
+
+For a language model, though, the trace is also the workbench. [One forward pass can do only so much](/posts/transformer-tc0/), and intermediate results have to be written down somewhere. Under $R$, a written step survives only if it raises the log-probability of the right answer by more than its information costs, divided by $\beta$. Take a step that lifts the right answer from 90% to 95%. It gains 0.08 bits. If it writes down a three-digit number from the question, it costs 10. It pays for itself only when $\beta$ is above 128.
+
+So I would not use this reward on scratch work, or only with a very large $\beta$. The place for it is the hand-over: the summary of a long session, the message to another agent, the notes for tomorrow. There the reader really cannot see the question, the work has been done, and what matters is just what the bottleneck measures. [How an agent might use such hand-overs](/posts/gipo-react-context/) is the subject of another article.
+
+## What a test would look like
+
+Take a model that solves long tasks in several sessions and has to pass on a note between them. Train the note-writing three times: for success alone, for success with a price on length, and for success with the price derived here. Adjust the prices until the three succeed equally often. Then compare how well a *different* model continues from the notes, and how much irrelevant material they contain. If the information price has no advantage over plain length, the simpler one should win.
+
+## About this version
+
+The first version, in Chinese, contained the derivation with the two mistakes described above, followed by a long series of reading notes on other subjects. Only the derivation has been kept. The tables, both bounds and the claim about the gradient are checked in [check.py](https://github.com/MythosAd/MythosAd.github.io/blob/source/src/content/posts/gipo/check.py).
+
+## References
+
+[^ref]

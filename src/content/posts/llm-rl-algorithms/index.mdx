@@ -1,0 +1,107 @@
+---
+title: "One gradient, three stages: what pretraining, fine-tuning and RL share"
+description: "Pretraining, supervised fine-tuning and reinforcement learning make the same update to a language model. They differ in who writes the text and who sets the weights, and most questions about RL become clearer when they are asked about the weights."
+date: 2025-08-27
+updated: 2026-12-22
+topic: Reinforcement learning
+cover: ./cover.png
+coverCaption: "One softmax distribution over 26 tokens, sharpened step by step from top to bottom. The area of a dot is the token's probability; the entropy falls with every row."
+tldr: "All three stages of training give every token a weight and make it more likely in proportion. In pretraining the world writes the text and every weight is one; in RL the model writes the text and the weight is an advantage. Asked in these terms, some folklore needs correcting: a positive weight does not always sharpen the distribution, a failure teaches almost nothing on a hard question, and RL narrows the model on some tasks and widens it on others."
+---
+
+import prorl from './prorl-figure-4.png';
+
+A language model is trained in three stages with three names, three literatures and three sets of advice. Pretraining teaches it language, supervised fine-tuning (SFT) teaches it to follow instructions, and reinforcement learning (RL) teaches it to be right. It is easy to come away thinking that three different things happen to the model.
+
+One thing happens to it. In every stage, some text is chosen, every token of it receives a number, and the model is changed to make each token more likely in proportion to its number.
+
+## One procedure, called three times
+
+```python
+def step(model, tokens, weights):
+    """Make each token more likely, by as much as its weight."""
+    loss = -(weights * model.log_prob(tokens)).sum()
+    loss.backward()
+```
+
+Pretraining calls it on a web page, with a weight of one everywhere. SFT calls it on a prompt and an answer, with zeros on the prompt and ones on the answer. RL calls it on a prompt and an answer that the model has just written, and the weight on the answer is its advantage: how much better it was than the other answers to the same prompt.
+
+<Table caption="The same update, three times.">
+
+| Stage | Who writes the text | Who sets the weights | Weights |
+|:--|:--|:--|:--|
+| Pretraining | The world | Nobody | 1 |
+| SFT | An annotator | Nobody | 0 on the prompt, 1 on the answer |
+| RL | The model itself | A verifier or a reward model | Advantage, positive or negative |
+
+</Table>
+
+Leaving out the corrections for reusing old batches, which are the subject of [the ratio problem](/posts/unified-rl-alignment/), this is what the training code does.
+
+The first column is the difference that matters most. In the first two stages the text comes from outside and may contain things the model would never have said. In RL the text comes from the model. A token that the model never samples is never weighted, however right it would have been. RL can only select among things the model already does now and then, and everything it is praised or blamed for follows from that.
+
+## A weight of one is compression
+
+With all weights equal to one, the loss is the total surprise of the text, $-\sum_i \log p(t_i \mid t_{<i})$. Divided by $\log 2$ it is a length in bits, the length of the text under the best code built from the model. So pretraining is compression, literally.
+
+The usual report is the exponential of the average surprise, called perplexity. It has a homely reading: it is the size of the fair die that would be as hard to predict. Text with perplexity 6 is as uncertain, token by token, as rolling an ordinary die. A coin has perplexity 2.
+
+## What one step does to the entropy
+
+A common summary goes like this: positive weights sharpen the distribution, negative weights flatten it. The first version of this article said the same. It is true only for tokens the model already prefers.
+
+Let the model give token $i$ the probability $p_i$, with logits $z$ and entropy $H$. Raising one logit changes the entropy at the rate
+
+$$
+\frac{\partial H}{\partial z_i} = -\,p_i\,(\log p_i + H).
+$$
+
+The sign turns at $p_i = e^{-H}$. Pushing up a token more likely than that lowers the entropy. Pushing up a less likely one raises it.
+
+Take three tokens with probabilities 0.7, 0.2 and 0.1. The entropy is 0.80 nats and the threshold is 0.45. A small step that trains on the first token lowers the entropy by 0.014. The same step on the second or the third raises it by 0.032. A dataset full of surprises makes a model less certain, and that is as it should be.
+
+There is a second fact worth knowing. If the model trains on its *own* samples and all weights are equal, the expected step is exactly zero. The likely tokens are pushed often and the unlikely ones rarely, each in proportion to its probability, and the pushes cancel. In RL, then, the weights are not a refinement of the learning signal. Their differences are the whole signal.
+
+## What a failure teaches
+
+When an answer is wrong its weight is negative, and the model is told not to say it. What will it say instead? In a softmax, pushing one option down multiplies the probabilities of all the others by the same factor. Their odds against each other do not move. The model falls back on whatever else it already believed, in the same proportions as before.
+
+So a failure carries exactly the message "not this", and we can say how much that is worth. If a question is answered correctly with probability $p$, learning that an attempt succeeded carries $\log \frac1p$ nats, and learning that it failed carries $\log \frac{1}{1-p}$.
+
+| Accuracy | One success | One failure |
+|--:|--:|--:|
+| 50% | 0.69 | 0.69 |
+| 10% | 2.30 | 0.11 |
+| 1% | 4.61 | 0.01 |
+
+At 1% accuracy a single success is worth some 460 failures. On hard questions nearly everything is learned from the rare right answers. On easy ones it is the other way around, and a failure is the news. A method that treats both signs alike is well matched to questions near one half and to no others.
+
+## Does RL narrow the model?
+
+If RL only selects, it might make a model better at its first attempt and poorer in alternatives. The usual test is pass@k, the chance that at least one of $k$ attempts is right. Two careful studies give opposite answers.
+
+Yue and coauthors compare base models with their RL-trained versions and find that the base model catches up as $k$ grows and then overtakes, in every benchmark and model family they tried [@yue2025limit]. The ProRL study trains much longer, on a wider mix of tasks, and finds the RL-trained model ahead over a wide range of $k$, including tasks where the base model fails at any $k$ [@liu2025prorl].
+
+<Figure src={prorl} alt="Nine panels of pass@k against k for a base model, an intermediate checkpoint and a final checkpoint." caption="Pass@k from 1 to 256 on nine tasks, for the base model (blue), an intermediate checkpoint of RL training (orange) and the final one (green). Figure 4 of the ProRL paper." />
+
+The figure shows both effects within one training run. On math and on LiveCodeBench, in the top row, the base model starts lower and ends higher: 0.990 against 0.982 on math at $k = 256$, and 0.480 against 0.459 on code. On the other tasks the trained model stays ahead or draws level. On the last one, dice, the base model never succeeds in 256 attempts and the trained model reaches 1.
+
+The update explains why both can happen. Within one question, every right answer gets the same positive weight, and nothing asks for variety among them, so chance favors one and it crowds out the rest. Across questions, a skill practiced on many tasks makes some answers likely that were almost impossible before. The first effect narrows and the second widens, and which one wins depends on how rare the skill was at the start. The first version of this article cited ProRL as evidence for narrowing alone, which turned its conclusion upside down.
+
+A related slogan says that SFT memorizes and RL generalizes, after a study on card games and navigation [@chu2025sft]. In the terms used here, SFT rewards reproducing one particular answer, token by token, while RL rewards any answer that passes the test. The second target is larger. Whether the model reaches it by a rule that transfers depends on the task.
+
+## Two conjectures, restated
+
+The first version ended with two conjectures. Neither has been tested, so they are worth stating in a form that could fail.
+
+**Hold failures on a shorter leash than successes.** RL methods often add a penalty for moving away from a reference model, the same for all answers. I argued that negative examples deserve a stronger penalty, because the probability they release lands on random tokens. That reason was wrong; it lands on the other tokens in proportion. The table above gives a better one. On a hard question a failure carries hundredths of a nat and should be allowed to move the model by about that much, while a success carries several. *Prediction:* separate penalties for positive and negative advantages help on questions below about 10% accuracy, and make no difference near 50%.
+
+**Pay for reasoning that leaves out what the answer does not need.** A chain of thought is a message from the question to the answer. A good one carries what the answer depends on and little else. That can be made into a weight, by asking how well the answer can be predicted from the chain alone and how much of the question could be recovered from it. *Prediction:* such a weight shortens chains on questions with irrelevant detail and leaves the others alone.
+
+## About this version
+
+The entropy formula, the cancellation on the model's own samples and the information values are checked in [check.py](https://github.com/MythosAd/MythosAd.github.io/blob/source/src/content/posts/llm-rl-algorithms/check.py). An appendix with the PPO objective in the first version, in Chinese, has been dropped in favor of [the article on ratios](/posts/unified-rl-alignment/).
+
+## References
+
+[^ref]

@@ -1,0 +1,124 @@
+---
+title: "Advantage curves: each one is a utility in disguise"
+description: "With right-or-wrong rewards, deciding what to pay right and wrong answers is the same as deciding what a point of accuracy is worth. GRPO, Pass@k and fine-tuning on right answers differ only in that price."
+date: 2025-08-20
+updated: 2026-12-22
+topic: Reinforcement learning
+cover: ./cover.png
+coverCaption: "A family of strength curves, moving in steps from Beta(5, 2), which favors nearly solved questions, to Beta(2, 5), which favors hard ones."
+tldr: "Decide what right and wrong answers are paid at every accuracy, and you have decided what training climbs: a utility whose slope is the difference between the two payments. Reward minus mean climbs p itself, GRPO climbs the arcsine of its root, and Pass@k climbs the same arcsine of pass@k. So a hand-drawn advantage curve is a price list for accuracy, and it should be drawn as one."
+---
+
+import data from './data.json';
+
+When the only feedback is right or wrong, a training algorithm has very little left to decide. A question has some accuracy $p$. The algorithm decides what a right answer is paid at that accuracy and what a wrong one is charged. Everything else is sampling and arithmetic.
+
+[Pass@k training](/posts/pass-at-k-reward/) is one such pair of curves, derived from a rule about groups. Its authors point out that you could skip the rule and design the curves themselves, which they call implicit reward design [@chen2025passk]. Before drawing anything, it is worth knowing what a curve commits you to. The answer is short:
+
+**Paying right answers $A_+(p)$ and wrong answers $A_-(p)$ climbs a utility of accuracy whose slope is $A_+ - A_-$.**
+
+There is no advantage curve without an objective. If you did not choose the objective, you chose one anyway.
+
+## One line of calculus
+
+Let $p$ be the probability that a model with parameters $\theta$ answers a given question correctly. A policy gradient step averages $A\,\nabla \log \pi(o)$ over sampled answers $o$. Split the average by outcome. Over the right answers, the mean of $\nabla \log \pi(o)$ is $\nabla \log p$. Over the wrong ones, it is $\nabla \log (1-p)$.[^why] The expected step is therefore
+
+$$
+p\,A_+\,\frac{\nabla p}{p} \;-\; (1-p)\,A_-\,\frac{\nabla p}{1-p} \;=\; (A_+ - A_-)\,\nabla p .
+$$
+
+[^why]: $\nabla p$ is the sum of $\nabla \pi(o) = \pi(o)\,\nabla \log \pi(o)$ over the right answers. Dividing by $p$ turns the sum into an average over right answers. The same holds for the wrong ones, whose total probability is $1-p$.
+
+Pick a function $U$ with $U'(p) = A_+(p) - A_-(p)$, and the right-hand side is $\nabla U(p)$. In one dimension such a function always exists. Nothing in the argument requires the model to be a table or the gradient to be simple. On a small nonlinear policy with sixty answers and forty parameters, the mean step and the gradient of $U$ agree to eight digits.
+
+Davis and Recht [-@davis2025objective] found this for GRPO and for rejection sampling. The line above is their observation, stated for any pair of curves.
+
+## What the usual methods are worth
+
+<Table caption="What each method climbs. For Pass@k, w = 1 − p is the error rate and groups are drawn from many answers.">
+
+| Method | Slope $U'(p)$ | Utility $U(p)$ |
+|:--|:--|:--|
+| Reward minus mean | $1$ | $p$ |
+| GRPO | $1/\sqrt{p(1-p)}$ | $2 \arcsin \sqrt{p}$ |
+| Pass@k | $w^{k/2-1}/\sqrt{1-w^k}$ | $\tfrac{2}{k} \arcsin \sqrt{1-w^k}$ |
+| Fine-tuning on right answers | $1/p$ | $\log p$ |
+
+</Table>
+
+The slope is a price. It says what the method would give for one more point of accuracy on a question that stands at $p$.
+
+<Figure caption="The price of a point of accuracy under four methods, on a logarithmic scale. GRPO pays most at both ends. Pass@4 lets go of nearly solved questions. Fine-tuning on right answers pays a hundred times the flat price at 1%.">
+<Plot
+  alt="Slope of the utility against accuracy. Reward minus mean is flat at one. GRPO is U shaped with a minimum of two. Pass@4 falls from about ten to nearly zero. Fine-tuning on right answers falls from a hundred to one."
+  x={{ label: 'Accuracy on the question', min: 0, max: 1, ticks: [0, 0.25, 0.5, 0.75, 1], names: ['0', '25%', '50%', '75%', '100%'] }}
+  y={{ label: 'Price of a point of accuracy', min: 0.01, max: 100, ticks: [0.01, 0.1, 1, 10, 100], names: ['0.01', '0.1', '1', '10', '100'], log: true }}
+  series={[
+    { name: 'Reward minus mean', data: data['reward minus mean'], tone: 'grey', at: 0.82, side: 'below' },
+    { name: 'Fine-tuning on right answers', data: data['SFT on right answers'], tone: 'ink', dash: true, at: 0.15, side: 'right' },
+    { name: 'GRPO', data: data['GRPO'], tone: 'ochre', at: 0.87, side: 'above' },
+    { name: 'Pass@4', data: data['Pass@4'], at: 0.42, side: 'below' },
+  ]}
+/>
+</Figure>
+
+Three readings.
+
+**Dividing by the standard deviation is a decision.** GRPO differs from reward minus mean only in that division, which is usually described as normalization. Under the plain rule every point of accuracy costs the same. After the division, a point is worth 10 at 1% accuracy, 2 at 50% and 3.3 at 90%. The authors of Dr. GRPO call this a difficulty bias and remove it [@liu2025understanding]. It is a bias if you wanted the mean accuracy. It is the objective if you wanted the arcsine.
+
+**Pass@k is GRPO applied to a different success.** The quantity under its root, $1-(1-p)^k$, is the probability that at least one of $k$ attempts is right. Replace pass@1 with pass@k inside GRPO's utility and you have Pass@k training. The family has one member, and $k$ says which success it is about.
+
+**Learning only from right answers is the extreme case.** Its utility is $\log p$. The first point of accuracy is worth a hundred times the flat price, and the last one is worth the flat price. This is why such methods look good on hard questions and why they have nothing special to offer on easy ones.
+
+## Drawing your own
+
+Most methods keep the payments on a question balanced, $p A_+ + (1-p) A_- = 0$, so that merely asking a question does not move the model. One curve is then left to choose, the strength $S(p) = p\,A_+ = (1-p)\,|A_-|$, and the rest follows:
+
+$$
+A_+ = \frac{S}{p}, \qquad A_- = -\frac{S}{1-p}, \qquad U' = \frac{S}{p(1-p)} .
+$$
+
+My own proposal, in the first version of this article, was to take $S$ from the Beta family, $S \propto p^{a-1}(1-p)^{b-1}$, because its two parameters put the peak wherever you like. The proposal stands. What has changed is that we can now say what each member wants:
+
+| Strength $S(p)$ | Beta | Climbs |
+|:--|:--|:--|
+| $p(1-p)$ | (2, 2) | $p$, the plain rule |
+| $\sqrt{p(1-p)}$ | (3/2, 3/2) | $2\arcsin\sqrt p$, GRPO |
+| $1-p$ | (1, 2) | $\log p$ |
+| constant | (1, 1) | $\log \frac{p}{1-p}$ |
+
+A curriculum that starts at Beta(5, 2) and moves to Beta(2, 5) has a meaning in these terms. The peak of the strength moves from 80% accuracy to 20%. Training first pays for finishing what is nearly learned, then pays for first successes.
+
+One of my earlier ideas does not survive the translation. I had suggested ending with a flat curve, Beta(1, 1), so that no difficulty is favored and solved questions are not overtrained. Flat strength climbs the log-odds, which have no ceiling. It would keep pushing a question from 99% to 99.9% as hard as from 50% to 91%.[^odds] A curve that lets go of solved questions needs a slope that vanishes at $p = 1$, and in this family that means $b > 2$. Pass@k passes the test for $k > 2$. GRPO does not.
+
+[^odds]: The two steps are equal in log-odds: $\log\frac{0.999}{0.001} - \log\frac{0.99}{0.01} \approx 2.31$, and $\log\frac{0.91}{0.09} - 0 \approx 2.31$.
+
+## What a finite group can see
+
+So far we have used averages. A real step samples $N$ answers, finds $c$ right, and evaluates the curve at $c/N$. When no answer is right there is nothing to push, whatever the curve says. Averaging over the counts that actually turn up gives the utility that is really climbed:
+
+$$
+U_N'(p) = \frac{\mathbb{E}\,[\,S(c/N)\,]}{p(1-p)}, \qquad c \sim \text{Binomial}(N, p),
+$$
+
+with $S$ taken as zero when all answers agree. At the left end the price no longer runs away. As $p \to 0$ it approaches $N\,S(1/N)$. For $N = 32$ that is 1 for the plain rule, 2.7 for Pass@4, 5.6 for GRPO, and 31 instead of infinity for $\log p$.
+
+The formula has a blunt consequence. Below $p = 1/N$ the curve hardly matters, because most groups contain no right answer. No choice of advantage function teaches a question that the model never gets right in $N$ attempts. More attempts help there, or an easier version of the question, or a better model.
+
+## Three questions instead of a drawing
+
+A curve is easier to choose when it is asked for in prices:
+
+1. What is a point of accuracy worth at 5%, compared with 50%? This fixes the left side.
+2. Should a question at 95% still be pushed? If not, the slope has to reach zero.
+3. How many answers are sampled? This says how far to the left the choice matters.
+
+There is also a question that no curve of $p$ can answer. A model that is right 10% of the time may give the same wrong answer in all the other attempts, or a different one each time. The first model needs a reason to leave its habit, the second needs practice with what worked. A utility of accuracy treats them alike. Separating them takes a second measurement, such as the number of distinct answers in the group. I suggested letting the curve depend on entropy in the first version. I still think it is the right place to look, and I have no experiment to show for it.
+
+## About this version
+
+The first version, in Chinese, matched GRPO with Beta(2, 2) and said that Pass@k payments do not average to zero. Both were wrong: the match is Beta(3/2, 3/2), and the payments of every method in the first table average to zero except fine-tuning on right answers, which pays wrong answers nothing. The slopes, the check on the nonlinear policy and the finite-group prices are computed in [check.py](https://github.com/MythosAd/MythosAd.github.io/blob/source/src/content/posts/implicit-reward/check.py).
+
+## References
+
+[^ref]

@@ -1,0 +1,128 @@
+---
+title: "Pass@k training: what a group reward pays each answer"
+description: "Reward a group of answers when any one of them is right, and every answer still ends up with a fixed payment. It can be counted exactly, and the count shows what k really chooses: when a question is solved well enough to leave alone."
+date: 2025-08-20
+updated: 2026-12-22
+topic: Reinforcement learning
+paper: https://arxiv.org/abs/2508.10751
+code: https://github.com/RUCAIBox/Passk_Training
+cover: ./cover.png
+coverCaption: "What right answers (white) and wrong answers (yellow) receive as accuracy rises from left to right, for k from 1 to 8. The thick lines are k = 1."
+tldr: "Pass@k training rewards a group of k answers when at least one of them is right. No groups need to be drawn: the average payment to each answer has a closed form with a single number in it, the share of groups that contain no right answer. A larger k pays every question less and nearly solved questions very much less. Below k wrong answers, it pays nothing at all."
+---
+
+import Payments from './Payments.astro';
+
+Reinforcement learning on right-or-wrong answers usually pays each answer for itself. Pass@k training pays a group. Draw $k$ answers to the same question, and reward the group if at least one of them is right [@chen2025passk]. If you plan to give a model several attempts, this is the natural thing to train.
+
+The rule seems to call for a simulation. An answer belongs to many groups, some lucky and some not, so what is it worth? It turns out that no group ever has to be drawn. The average payment to every answer can be counted, and the count fits on one line. Once it does, we can read off what the method changes, and it is not what the name suggests.
+
+## Four answers, one of them right
+
+Take the smallest case that shows everything. The model answers a question four times. One answer is right, R, and three are wrong, W₁ to W₃. Let $k = 2$. There are six pairs:
+
+| Pairs | Contains a right answer | Reward |
+|:--|:--|--:|
+| R W₁, R W₂, R W₃ | yes | 1 |
+| W₁ W₂, W₁ W₃, W₂ W₃ | no | 0 |
+
+The mean reward is 1/2 and its standard deviation is 1/2. After the usual standardization, a lucky pair is worth $+1$ and an unlucky pair $-1$.
+
+What does each answer collect? R sits in three pairs, all lucky, so it averages $+1$. W₁ sits in three pairs, one lucky and two unlucky, so it averages $-1/3$. Two facts are already visible. The payments cancel, since $1 - 3 \cdot \tfrac13 = 0$. And a wrong answer sometimes shares in a group's success, yet it still comes out behind.
+
+The same procedure, for any case:
+
+```python
+from itertools import combinations
+from math import sqrt
+
+def payments(right, k):
+    """What each answer collects from its groups of k."""
+    n = len(right)
+    groups = list(combinations(range(n), k))
+    reward = {g: any(right[i] for i in g) for g in groups}
+    mean = sum(reward.values()) / len(groups)
+    sd = sqrt(mean * (1 - mean))
+
+    def pay(i):
+        mine = [reward[g] for g in groups if i in g]
+        return (sum(mine) / len(mine) - mean) / sd
+
+    return [pay(i) for i in range(n)]
+
+payments([1, 0, 0, 0], k=2)   # 1.0, -0.333, -0.333, -0.333
+```
+
+This program is the definition of the method. It is also hopeless in practice: 32 answers in groups of 8 make more than ten million groups.
+
+## Counting instead of drawing
+
+Suppose $c$ of $N$ answers are right and $w = N - c$ are wrong. Everything follows from one number, the share of groups that contain no right answer:
+
+$$
+q = \binom{w}{k} \Big/ \binom{N}{k}.
+$$
+
+A group fails with probability $q$, so the reward has mean $1 - q$ and standard deviation $\sqrt{q(1-q)}$. Standardized, a success is worth $\sqrt{q/(1-q)}$ and a failure $-\sqrt{(1-q)/q}$.
+
+A right answer never sits in a failing group. It is paid the value of a success every time:
+
+$$
+A_{\text{right}} = \sqrt{\frac{q}{1-q}}.
+$$
+
+A wrong answer sits in both kinds of group. We could work out how often, but there is a shorter way. Add up what all $N$ answers collect. Every group contributes its value to each of its $k$ members, so the total is proportional to the sum of the standardized rewards of all groups, and that sum is zero. The payments to the $c$ right answers and the $w$ wrong ones must therefore cancel:[^paper]
+
+$$
+A_{\text{wrong}} = -\frac{c}{w}\,A_{\text{right}}.
+$$
+
+[^paper]: The paper writes the wrong answer's payment as $\bigl(q - \binom{w-1}{k-1}/\binom{N-1}{k-1}\bigr)/\sqrt{q(1-q)}$. It is the same number, because $q = \frac{w}{N}\binom{w-1}{k-1}/\binom{N-1}{k-1}$.
+
+That is the whole method in two formulas. The second one settles a point that is easy to get wrong when looking at the longer expression in the paper: a wrong answer is never paid, however many right answers it was grouped with.
+
+With $k = 1$ we have $q = w/N$, and the payments become $\sqrt{w/c}$ and $-\sqrt{c/w}$. This is reward minus mean over standard deviation, ordinary GRPO [@shao2024deepseekmath]. Pass@k training is a family that starts there. When $N$ is large, $q$ approaches $(1-p)^k$ with $p = c/N$, a form that is convenient for drawing curves.
+
+## What k chooses
+
+<Figure caption="Payment to one right and one wrong answer among 32. Drag the group size: the curves flatten everywhere, and most of all on the right, where the question is nearly solved.">
+<Payments />
+</Figure>
+
+<Table caption="Payments at five accuracies, for 32 answers.">
+
+| Right answers | Right, k = 1 | Right, k = 4 | Wrong, k = 1 | Wrong, k = 4 |
+|--:|--:|--:|--:|--:|
+| 1 | 5.57 | 2.65 | −0.18 | −0.09 |
+| 4 | 2.65 | 1.15 | −0.38 | −0.16 |
+| 16 | 1.00 | 0.23 | −1.00 | −0.23 |
+| 28 | 0.38 | 0.01 | −2.65 | −0.04 |
+| 29 | 0.32 | 0 | −3.11 | 0 |
+
+</Table>
+
+Read the table from the bottom. With $k = 1$, a question that the model gets right 28 times out of 32 is still pushed hard: each of the four wrong answers is charged 2.65. With $k = 4$ the same question is almost ignored. At 29 right answers it is ignored completely. Only three wrong answers are left, no group of four can be drawn from them, every group succeeds, and there is nothing to compare.
+
+Now read it from the top. A lone right answer is paid less with $k = 4$ than with $k = 1$. So Pass@k does not pay hard questions more. It pays all questions less, and easy ones very much less. What moves is the balance between them. The total push on a question is strongest at 16 right answers for $k = 1$, at 12 for $k = 2$, at 8 for $k = 4$ and at 4 for $k = 8$.
+
+That is the decision hidden in $k$. It says when a question is solved well enough to leave alone.
+
+## Why drawing groups is not a cheaper version
+
+The paper arrives at the closed form as the limit of drawing more and more random groups. It is tempting to think of the drawing as a rough and ready substitute. Take 32 answers, 4 of them right, and $k = 4$. A wrong answer should be charged 0.16. Estimated from 128 random groups, the charge has a typical error of 0.23, more than the number itself. With 2,048 groups the error is still 0.06. The closed form has no error and costs next to nothing.
+
+## What it does not fix
+
+- **The answers still have to be generated.** The formula removes the noise of grouping. It does nothing about the noise of having only $N$ answers, which is where the cost is.
+- **All wrong answers are charged alike.** One that fails in its last step and one that never starts receive the same. The group reward spreads credit over a set of answers; it does not look inside any of them.
+- **The cut-off is a policy.** With $N = 32$ and $k = 4$, a question at 29 out of 32 exerts no push. If the goal is a model that is right the first time, a run with $k > 1$ has to be followed by one that still cares about the last tenth.
+
+We used nothing about language models here, only counting. That raises a question. If the payments as a function of accuracy are what matters, why derive them from a reward at all? One could draw the curves directly. [Advantage curves](/posts/implicit-reward/) looks at what you are maximizing when you do.
+
+## About this version
+
+The first version, in Chinese, drew groups with replacement and stated that a wrong answer in a good batch could receive a positive payment. The paper and its code draw without replacement, and the payment is never positive. The numbers above come from [check.py](https://github.com/MythosAd/MythosAd.github.io/blob/source/src/content/posts/pass-at-k-reward/check.py), which compares the formulas with a full enumeration for every group size up to nine answers.
+
+## References
+
+[^ref]

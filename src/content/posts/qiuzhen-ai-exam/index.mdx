@@ -1,0 +1,129 @@
+---
+title: "Eight questions in learning theory: short answers, with reasons"
+description: "Eight warm-up questions from a doctoral qualifying exam, each answered with the smallest argument that settles it. One of them has two correct answers."
+date: 2025-09-04
+updated: 2026-12-22
+topic: Theory
+cover: ./cover.png
+coverCaption: "Three points in the plane can be divided by a line in all eight ways. Four points never can, wherever they are placed."
+tldr: "The machine learning section of a qualifying exam at Qiuzhen College, Tsinghua University, opens with eight multiple-choice questions on bias and variance, the no-free-lunch theorem, Rademacher complexity, the VC dimension, agnostic learning, step sizes and Sauer's lemma. Each has a short answer and a reason that fits in a paragraph. Where a program can check the reason, there is one."
+---
+
+In the fall of 2025, Qiuzhen College at Tsinghua University examined its doctoral students in artificial intelligence. The section on learning theory began with eight multiple-choice questions, to warm up. They make a good tour of the field, because each asks for an idea and not for a calculation.
+
+The questions are paraphrased here. After each comes the answer and the shortest argument I know that settles it.
+
+## 1. What is the bias–variance tradeoff?
+
+**A more restricted class of models varies less with the data, and can be further from the truth on average.**
+
+Fit a straight line to twenty noisy points on a curve. Draw twenty new points and fit again. The two lines are nearly the same, and both are wrong in the same way. Now fit a polynomial of degree nineteen, which passes through every point. It is right on average, and each time it is wrong in a different way.
+
+The expected squared error is the sum of three parts: the squared bias, the variance, and noise that no model can remove. Restricting the model moves error from the second part to the first. It is called a tradeoff because for a fixed amount of data one cannot shrink both by choosing the size of the class. More data can.
+
+## 2. What does the no-free-lunch theorem say?
+
+**No learning algorithm is better than another when averaged over all possible worlds.**
+
+Take six points and allow every way of labeling them with 0 and 1. That gives 64 worlds. Show an algorithm the labels of four points and let it guess the other two. Whatever it sees, the worlds that agree with the four labels contain all four combinations for the remaining two, equally often. So every guess is right half the time.
+
+| Rule | Accuracy on unseen points, averaged over 64 worlds |
+|:--|--:|
+| Predict the majority label | 0.500 |
+| Predict the opposite of the majority | 0.500 |
+| Always predict 1 | 0.500 |
+
+The theorem is not a reason for despair. It says that learning works because our world is not a typical member of that list. An algorithm is a bet on which worlds are likely, and a good one bets on ours.
+
+## 3. What does Rademacher complexity measure?
+
+**How well a class of models can fit random labels.**
+
+Toss a coin for every data point and ask how well the best model in the class agrees with the tosses. A rich class finds something in the noise. A poor one does not. Averaged over the tosses, the best correlation is the Rademacher complexity.
+
+For rules of the form "yes above a threshold", or the reverse, on a line:
+
+| Number of points | Best correlation with coin tosses |
+|--:|--:|
+| 10 | 0.52 |
+| 40 | 0.28 |
+| 160 | 0.15 |
+| 640 | 0.08 |
+
+Four times the data halves the number. This is the way to tell a class that will generalize from one that will not: with more data, it loses the ability to fit nonsense. A class that contains every labeling scores 1 at any size and never loses it.
+
+## 4. What does empirical risk minimization minimize?
+
+**The average loss on the training sample.**
+
+What we want to minimize is the loss on future data. What we can compute is the loss on the data we have. The name marks the substitution, and the rest of learning theory asks when it is harmless.
+
+## 5. Which statement about the VC dimension is true?
+
+The intended answer is **(b), half-spaces in $d$ dimensions have VC dimension exactly $d + 1$.**
+
+A class *shatters* a set of points if it can label them in every possible way. The VC dimension is the size of the largest set it shatters. For lines in the plane the claim is that the number is 3. The picture at the top shows the first half: three points in a triangle, eight labelings, a line for each.
+
+For the second half we need an argument about *every* set of four points. Either one of them lies inside the triangle of the other three, or they form a quadrilateral. In the first case no line can separate the inner point from the outer ones. In the second, no line can separate one pair of opposite corners from the other, because the diagonals cross. A program that tries all labelings of random points agrees:
+
+| Points | Labelings a line can produce | All labelings |
+|--:|--:|--:|
+| 3 | 8 | 8 |
+| 4 | 14 | 16 |
+| 5 | 22 | 32 |
+| 8 | 58 | 256 |
+
+In $d$ dimensions the same argument is Radon's theorem: any $d + 2$ points can be split into two groups whose convex hulls meet.
+
+There is a wrinkle. Option (a) says that a class of infinite VC dimension can never be PAC learnable. In the standard definition, which asks for one sample size that works for every distribution, this is also true. It is half of what is often called the fundamental theorem of statistical learning. One can defend (b) as the only answer by reading "never" more loosely, since such classes can be learned for particular distributions or with sample sizes that depend on the target. As the question stands, a careful student is entitled to both.
+
+## 6. What changes in agnostic PAC learning?
+
+**The learner has to compete with the best hypothesis in the class, and nobody promises that this one is perfect.**
+
+In the realizable setting, some hypothesis in the class makes no errors. The learner can discard any that makes one. In the agnostic setting there may be no such hypothesis, because the labels are noisy or the class is wrong. The goal becomes relative: end up at most $\varepsilon$ worse than the best available.
+
+The price shows in the amount of data. To discard a hypothesis with error rate $\varepsilon$, it is enough to see it fail once, which takes about $1/\varepsilon$ examples. To tell an error rate of 30% from one of $30\% + \varepsilon$ takes about $1/\varepsilon^2$, like any comparison of two averages.
+
+## 7. Why do decreasing step sizes help stochastic gradient descent?
+
+**They make it converge, under convexity assumptions, by letting the noise average out.**
+
+Near the minimum the true gradient vanishes and the noise in its estimate does not. With a constant step the iterate keeps jumping by an amount proportional to the step. With shrinking steps the jumps shrink too. The steps must not shrink too fast, though, or the iterate stops before it arrives. The classical condition is that the steps add up to infinity while their squares do not.
+
+On the bowl $\tfrac12 w^2$ with noise of size 1, starting at 5:
+
+| Steps taken | Distance, step 0.1 | Distance, step $1/(t+10)$ |
+|--:|--:|--:|
+| 100 | 0.23 | 0.46 |
+| 1,000 | 0.23 | 0.06 |
+| 10,000 | 0.23 | 0.01 |
+| 100,000 | 0.23 | 0.003 |
+
+The constant step is ahead at first and then stays where it is. This is why learning rates are held high for most of a training run and lowered at the end.
+
+## 8. What does Sauer's lemma say?
+
+**A class of VC dimension $d$ can produce at most polynomially many labelings of $m$ points, once $m > d$.**
+
+The bound is
+
+$$
+\binom{m}{0} + \binom{m}{1} + \cdots + \binom{m}{d},
+$$
+
+which grows like $m^d$. Compare it with the number of all labelings, for $d = 3$:
+
+| Points | Sauer's bound | All labelings |
+|--:|--:|--:|
+| 3 | 8 | 8 |
+| 10 | 176 | 1,024 |
+| 100 | 166,751 | about $10^{30}$ |
+
+The lemma says that there is nothing in between. Either a class can produce every labeling of arbitrarily large sets, or from some size on it can produce only a vanishing share of them. The VC dimension marks the size at which the change happens.
+
+This is what makes finite VC dimension sufficient for learning. By question 4 we minimize the wrong quantity, and by question 3 that is harmless if the class cannot fit nonsense. A class with only $m^d$ behaviors on $m$ points runs out of ways to do so while the evidence grows with every example.
+
+## About this version
+
+The first version reproduced the exam text as it had been copied, with gaps, and no answers. The rest of the exam is not included; the college has published a [syllabus](https://qzc.tsinghua.edu.cn/__local/C/DE/B9/9EF99E74203F5C1E4B4A591DD4D_8424D1A5_1E832.pdf) of its scope, in Chinese. The tables are computed in [check.py](https://github.com/MythosAd/MythosAd.github.io/blob/source/src/content/posts/qiuzhen-ai-exam/check.py).

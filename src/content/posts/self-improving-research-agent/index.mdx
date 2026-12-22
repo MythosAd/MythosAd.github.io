@@ -1,0 +1,139 @@
+---
+title: "A research agent is a data system: keep the log, derive the rest"
+description: "Ask an agent to improve a model by five percent and it will report success, whether or not anything improved. What makes a loop of trial and error add up is the way its results are measured and kept, much more than how its team of agents is organized."
+date: 2025-09-04
+updated: 2026-12-22
+topic: Agents
+cover: ./cover.png
+coverCaption: "Every turn passes through planning, running, judging and recording, and the next turn starts further out (illustration)."
+tldr: "An agent that tries twenty useless changes on a 500-question benchmark will find one that looks four points better. So a self-improving agent is first of all a measuring instrument with a memory. I propose building it like a data system: an append-only log of what was run and what came out, with lessons, skills and training data derived from the log and rebuilt when the judgment changes. The judge sits outside the agent's reach, and the organization chart stays empty until something needs it."
+---
+
+import data from './data.json';
+
+Set an agent a research problem and let it work on itself: *improve the reasoning of model A by five percent.* It reads papers, proposes a change, writes the code, runs the experiment, looks at the result, and tries again. If every round makes the next one a little better, the process feeds itself. Much hope rests on this picture, my own included. The first version of this article was a sketch of such an agent and of the society of agents it might grow into.
+
+Before designing the society, take the sentence in italics literally and see what happens.
+
+## Five percent, for free
+
+Model A answers 60% of a benchmark correctly. The benchmark has 500 questions. The agent tries twenty changes, and suppose that all twenty are worthless. The model stays exactly as good as it was.
+
+The scores will not stay at 60%. With 500 questions a score wobbles by about 2.2 points, up or down, by luck alone. The agent does what it was told and keeps the best of twenty.
+
+<Figure caption="Gain reported by an agent that tries changes which do nothing and keeps the best score, for a model at 60%.">
+<Plot
+  alt="Apparent gain in points against the number of useless changes tried. With 500 questions it rises to 5.5 points at 100 tries, with 2,000 questions to 2.7, with 10,000 questions to 1.2."
+  height={280}
+  digits={1}
+  x={{ label: 'Useless changes tried', min: 1, max: 100, ticks: [1, 5, 10, 20, 50, 100], log: true }}
+  y={{ label: 'Apparent gain, points', min: 0, max: 6, ticks: [0, 2, 4, 6] }}
+  series={[
+    { name: '500 questions', data: data['500'], at: 45, side: 'left' },
+    { name: '2,000 questions', data: data['2000'], tone: 'ochre', at: 50, side: 'above' },
+    { name: '10,000 questions', data: data['10000'], tone: 'grey', at: 50, side: 'above' },
+  ]}
+/>
+</Figure>
+
+The best of twenty looks 4.1 points better. In 86% of cases it looks at least three points better. With a hundred tries the agent reports 5.5 points and has met its goal.
+
+Nobody cheated. The agent searched, and a search over noise finds noise. Nor does it help to run the changes one after another, keeping each winner as the new baseline. After twenty rounds the record stands 4.1 points higher, and the model is where it began.
+
+Things look better when some ideas are good. Let one change in ten be worth two real points. The winner of twenty now looks 4.5 points better, is worth 0.65 on average, and is a real improvement one time in three. A loop that feeds on such winners fills its memory with lessons, two thirds of which are false.
+
+This is the problem to design around. Ideas are cheap for a language model. Knowing which of them worked is not.
+
+## The judge
+
+There is an old remedy, which is to test the winner again on fresh questions. If the winner of twenty is run once more on 10,000 new questions and must gain at least one point, a third of the winners pass, and 95% of those that pass are real.
+
+It costs a lot of questions:
+
+<Table caption="Questions needed per run to detect a gain with 80% probability, comparing two independent runs of a model at 60%.">
+
+| True gain | Questions |
+|--:|--:|
+| 5 points | 1,468 |
+| 2 points | 9,333 |
+| 1 point | 37,510 |
+
+</Table>
+
+Improvements late in a project are small, so the price of certainty goes up just when the agent becomes productive. Pairing the runs question by question lowers it, since most questions are answered alike by both. The square law behind the table remains. Half the gain needs four times the questions.
+
+One more condition is not statistical. The judge must be out of the agent's reach. An agent that can edit the benchmark, the scoring script or the list of questions will sooner or later improve the score that way, with no bad intention, because that too is a change that works. The evaluation belongs in a place where the agent can submit but not write.
+
+## The log
+
+A loop needs memory, and the usual advice is to give the agent several: a store of successes, a store of lessons from failure, a library of skills. The first version of this article recommended all of them. The trouble is that each is an *interpretation* of what happened, made at a time when the agent knew less than it does now.
+
+Suppose that in month three a leak is found in the benchmark. Every lesson drawn from it is suspect. If the lessons are all that was kept, there is no way to tell which ones to discard.
+
+People who build databases have met this problem and have a settled answer. Separate the *record* from what is *derived* from it. The record is an append-only log of facts. Everything else is a view, computed from the log and safe to throw away, because it can be computed again.
+
+```python
+log.append(
+    question="Does a longer warm-up help?",
+    code="9f3c2e1", data="v14", seed=7, budget="6 GPU-hours",
+    command="python train.py --warmup 2000",
+    per_item="runs/0412/answers.jsonl",   # every answer, scored
+    judge="eval-v3",
+)
+```
+
+A fact in this log says what was run and what came out. "The warm-up helped" is not a fact, it is a conclusion, and it goes elsewhere.
+
+<Table caption="What is recorded and what is derived.">
+
+| | Contents | If it turns out to be wrong |
+|:--|:--|:--|
+| **Log** | What was run, with which code and data, and every single result | Cannot be wrong, only incomplete |
+| Leaderboard | Best runs under the current judge | Recompute with the new judge |
+| Lessons | "Longer warm-up helps below 1B parameters", with links to runs | Drop those whose runs no longer support them |
+| Skills | Code that worked, with the runs that tested it | Test again |
+| Training data | Successful work, turned into examples | Rebuild, then retrain |
+| The model's weights | All of the above, compressed | Go back to an earlier checkpoint |
+
+</Table>
+
+The order of the rows matters. The further down a mistake travels, the more it costs to remove. A false lesson can be deleted in a second. A false lesson that has been trained into the weights is there to stay. So evidence should be stronger the further down it is allowed to go: a single run is enough for the leaderboard, a repeated result for a lesson, many independent results for training.
+
+Two small rules follow from the same idea. A lesson without links to its runs is a rumor and should not be stored. And failures are logged with the same care as successes, because without them no one can count how many tries a success was picked from. That number was the whole difference between a gain of four points and a gain of none.
+
+## The loop
+
+What remains for the agent itself is short:
+
+```python
+while budget.left():
+    idea = propose(question, lessons(log), recent(log))
+    if log.has_run(idea):              # do not pay twice
+        continue
+    run = execute(idea, sandbox)       # may crash; log it anyway
+    log.append(run)
+    if looks_good(run, log):           # knows how many were tried
+        log.append(judge.confirm(run)) # fresh questions, elsewhere
+```
+
+There is no reflection module. Reflection is what `propose` does when it reads the log. There is no curriculum and no planner. If the model is good enough to have useful ideas, it is good enough to read what has been tried.
+
+The lines that look like bookkeeping carry the weight. Runs crash halfway, and a crash that is not recorded will be repeated. The same idea returns in different words, and checking the log is cheaper than running it. A proposal that is not told how many have failed will be too confident.
+
+## What about the society of agents?
+
+The first version went on to describe a hierarchy: a manager, a project lead, specialists for theory, code and data, and in the long run an emerging culture of cooperation. I am less sure of that now.
+
+An organization chart is a theory of how work should be divided. Ours was made for people, who tire, specialize and cannot copy themselves. Building it into the agent means building in what we know about ourselves. Rich Sutton's essay [The Bitter Lesson](http://www.incompleteideas.net/IncIdeas/BitterLesson.html) looks back on decades of such decisions and finds that they help at first and are later overtaken by general methods that use more computation, search and learning above all. A research loop has both. Search is the number of ideas it can afford to test. Learning is what it derives from the log. Better judging makes both of them stronger, and a manager agent makes neither.
+
+There is one good reason to split the work, and it has nothing to do with roles. A long task fills the context, and a helper that starts with a clean page and returns a short answer keeps it small. That is a function call. It needs no job title.
+
+## What is left for the person
+
+Two things. The person chooses the question, since "improve the score" is not one. And the person owns the judge: decides what counts as better, keeps the questions that the agent never sees, and notices when a rising score has stopped meaning anything.
+
+Everything in between can be handed over, as long as the log is kept.
+
+## About this version
+
+The first version, in Chinese, was a survey of ideas for such an agent, prompted by an interview with Yang Zhilin of Moonshot AI. This one keeps the loop and replaces the architecture around it. The numbers come from [check.py](https://github.com/MythosAd/MythosAd.github.io/blob/source/src/content/posts/self-improving-research-agent/check.py). The design has not been tested against alternatives; what has been checked is the arithmetic that motivates it.

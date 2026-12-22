@@ -1,0 +1,115 @@
+---
+title: "HRM: the loop does the work, not the hierarchy"
+description: "The Hierarchical Reasoning Model explains itself by analogy with the brain. Read as a program, it is a small transformer applied to its own output again and again. The ablations credit the loop and the training data, and hardly the hierarchy."
+date: 2025-08-20
+updated: 2026-12-22
+topic: Architecture
+paper: https://arxiv.org/abs/2506.21734
+code: https://github.com/sapientinc/HRM
+cover: ./cover.png
+coverCaption: "Fast loops nested in a slow one (illustration): the low level takes several steps for every step of the high level."
+tldr: "HRM solves puzzles that defeat much larger models, using 27 million parameters. Without its biological vocabulary it is eight transformer layers arranged in a loop, 384 layers deep when unrolled, trained with a gradient that sees only the last third of each round. Ablations by the ARC Prize team give the loop most of the credit and the two-level hierarchy a few points. It learns each task from that task's own examples, so it cannot be handed a new one."
+---
+
+In the summer of 2025 a model with 27 million parameters scored 41% on the public evaluation set of ARC-AGI-1, a benchmark of small visual puzzles that had embarrassed far larger language models. Its authors describe it in the language of neuroscience. A slow module plans, a fast module computes, and the two interact as cortical areas do at different time scales [@wang2025hrm].
+
+The analogy may well be how the idea was found. It is not needed to say what the model does, and it is not where the performance comes from. To see both, take the names away and read the program.
+
+## The program
+
+```python
+def round_of_thought(x, slow_state, fast_state):
+    for _ in range(2):
+        for _ in range(2):
+            fast_state = fast(fast_state, slow_state + x)
+        slow_state = slow(slow_state, fast_state)
+    return slow_state, fast_state
+
+for _ in range(16):
+    slow_state, fast_state = round_of_thought(x, slow_state, fast_state)
+    answer = read_out(slow_state)
+```
+
+`fast` and `slow` are ordinary transformer blocks of four layers each, with attention over the whole puzzle. They have the same shape. They differ in their weights, in what they read, and in how often they are called.
+
+Count the work. A round calls `fast` four times and `slow` twice, which makes 24 layers. Sixteen rounds make 384. All of it comes from the same 8 layers of weights.
+
+That is what the loop buys: depth without parameters. Depth matters because a network with a fixed number of layers can take only a fixed number of steps in a row, however wide it is. [What one forward pass can compute](/posts/transformer-tc0/) goes into why that is a hard limit and not a matter of size. Puzzles are full of steps that depend on earlier steps.
+
+Is HRM then a transformer? The first version of this article spent some effort arguing that it is a special case of one. In the sense that matters here, yes: it is a transformer whose layers are tied together in a particular pattern. The interesting question is whether that particular pattern is better than a simpler one.
+
+## How to train 384 layers
+
+Sending a gradient back through 384 layers is slow and unstable. HRM does not try. It cuts the chain in two places.
+
+First, every round is a training step of its own. After each round the model must produce the full answer, the loss is computed, and the weights are updated. The state is handed to the next round as plain data, with no gradient attached. The next round continues from there with slightly newer weights.
+
+Second, within a round the gradient passes only through the last call of each module. That is 8 layers out of 24.
+
+The second cut looks reckless. The argument for it goes through fixed points. Suppose the loop has settled, so that the state satisfies $z = f(z, \theta)$. Differentiate both sides, write $J$ for $\partial f / \partial z$, and solve:
+
+$$
+\frac{dz}{d\theta} = (I - J)^{-1}\,\frac{\partial f}{\partial \theta} = \bigl(I + J + J^2 + \cdots\bigr)\,\frac{\partial f}{\partial \theta}.
+$$
+
+Each term of the series reaches one step further back through the loop. Keep only the first and you have the one-step gradient. How good it is depends on how strongly the loop pulls states together. On random loops with 64 units, compared with the exact gradient:
+
+<Table caption="Cosine between the truncated and the exact gradient of a settled loop. Mean of 200 random loops per row.">
+
+| Largest stretch of one pass | One term | Two terms | Four terms |
+|--:|--:|--:|--:|
+| 0.35 | 0.985 | 1.000 | 1.000 |
+| 0.70 | 0.941 | 0.993 | 1.000 |
+| 0.87 | 0.909 | 0.984 | 0.999 |
+| 1.20 | 0.819 | 0.943 | 0.993 |
+
+</Table>
+
+So a single step gives a good direction for free, and two steps give an excellent one. The table also shows how generous the bargain is: the exact gradient is hardly worth its price.
+
+What the table cannot say is whether HRM's loop settles at all. A later model suggests that it does not matter. The Tiny Recursive Model drops the fixed-point argument together with the hierarchy, keeps the recursion, and reaches 45% on ARC-AGI-1 and 8% on ARC-AGI-2 with 7 million parameters [@jolicoeur2025trm].
+
+## What the ablations say
+
+The ARC Prize team reproduced HRM and took it apart [@arcprize2025hrm]. On their hidden evaluation set it scored 32% on ARC-AGI-1 and 2% on ARC-AGI-2. Then they changed one thing at a time.
+
+<Table caption="What moves the score on ARC-AGI-1, from the ARC Prize analysis.">
+
+| Change | Effect |
+|:--|:--|
+| A plain transformer of the same size in place of the two modules | About 5 points lower without tuning, equal when there is one round |
+| Two rounds instead of one | 13 points higher |
+| Eight rounds instead of one | About double |
+| Trained with 16 rounds but answering after the first | Over 15 points better than trained with one |
+| 300 variants of each puzzle in place of 1,000 | Close to the maximum |
+| Trained only on the examples of the evaluation tasks | 31% in place of 41% |
+
+</Table>
+
+The hierarchy is worth a few points. The loop doubles the score.
+
+The fourth row is the one to remember. The model that was trained with sixteen rounds keeps most of its advantage when it is allowed only one. Much of the value of the loop is realized in training. Each round presents the network with its own half-finished answer and asks for a better one, which is a rich supply of exercises.
+
+## What it has learned
+
+One line of the code explains more than the loops. Every puzzle has its own learned vector, trained with a learning rate a hundred times larger than the rest of the network. HRM is not shown a task's examples and asked to infer the rule. It is given the task's number. What the number stands for was learned during training, from that task's own examples in up to a thousand recolored and rotated variants.
+
+So the model cannot be handed a new task. It has to be trained on the task's examples first. The ARC Prize team calls this purely transductive.
+
+There is nothing improper in it, because the examples are there to be used. But it changes what the score means. HRM shows that a small looped network can learn a rule from a handful of examples by gradient descent. It does not show a model that reasons its way into a task it has never met. The first version of this article put the point badly, saying that the training and evaluation tasks of ARC-AGI-1 overlap. They do not. The examples of the evaluation tasks are part of what HRM trains on.
+
+## What to keep
+
+**Try a loop before adding layers.** Reusing weights is the cheapest way to buy depth, and here it was worth more than any other design choice.
+
+**Ask for the answer after every round.** It keeps the gradient short, and it turns one example into sixteen.
+
+**Run the plain version before believing the story.** The control that settled the matter was simple: same size, same loop, no hierarchy. Rich Sutton's essay [The Bitter Lesson](http://www.incompleteideas.net/IncIdeas/BitterLesson.html) observes that methods which put more computation to use tend to outlast methods that build in our picture of how minds work. HRM contains one of each, and the experiment has been done.
+
+## About this version
+
+The structure and the counts were read from the released code, and the gradient table comes from [check.py](https://github.com/MythosAd/MythosAd.github.io/blob/source/src/content/posts/hrm/check.py). Random loops are kinder than trained ones may be, so take the table as an upper estimate of how well one step does.
+
+## References
+
+[^ref]

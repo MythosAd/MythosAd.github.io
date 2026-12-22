@@ -1,0 +1,125 @@
+---
+title: "DeltaFormer: attention that overwrites instead of appending"
+description: "Softmax attention is an append-only log: write a key twice and a read returns a blend. DeltaFormer stores only what is new. The change amounts to one triangular solve, and it lets a single layer follow five cups through any number of swaps."
+date: 2025-08-17
+updated: 2026-12-22
+topic: Architecture
+paper: https://arxiv.org/abs/2505.19488
+cover: ./cover.png
+coverCaption: "A memory matrix built up from rank-one updates, after steps 1, 3 and 8 (illustration). Solid dots are positive, open dots negative."
+tldr: "Attention adds a value for every token and never corrects an old one. The delta rule first looks up what the memory already says about a key and then stores the difference, so the latest value wins. For all tokens at once this means solving a triangular system, which can be done in blocks on a GPU. The gain is a layer whose result depends on order, enough to track swaps. The price is that this ability sits exactly on the edge of numerical stability."
+---
+
+Attention never corrects itself. Every token adds a key and a value to a list. To read, a query is compared with all the keys, and the values are averaged according to how well their keys match. If the same key was written twice with different values, both stay in the list, and the average blends them.
+
+People who build databases will recognize an append-only log. It is a sound design, simple and easy to write in parallel. Its weakness is also familiar: the log does not know what is current. Every read has to work that out again.
+
+DeltaFormer keeps the way attention reads and changes the way it writes [@zhong2025associative]. Before storing a value under a key, it looks up what the memory already returns for that key. Then it stores only the difference.
+
+## Three writes
+
+Write A = 1, then B = 2, then A = 3. Now read A. Attention returns 2, halfway between the two values it was given. What we would like is 3.
+
+```python
+def read(memory, query):
+    return sum(match(key, query) * u for key, u in memory)
+
+def write(memory, key, value):
+    seen = read(memory, key)              # what do we have?
+    memory.append((key, value - seen))    # store what is new
+```
+
+After the three writes the memory holds 1 under A, 2 under B, and another 2 under A. Reading A adds 1 and 2. The list is still append-only, but its entries are corrections, and corrections add up to the latest value.
+
+This is the delta rule, one of the oldest learning rules for neural networks. Here it is applied within a single sequence, and what it teaches is the memory.
+
+## One triangular solve
+
+Write $\kappa(k, k')$ for how well two keys match. The correction stored at step $t$ is
+
+$$
+u_t = v_t - \sum_{i<t} \kappa(k_i, k_t)\, u_i .
+$$
+
+Put the values into a matrix $V$, the corrections into $U$, and the matches between each key and the earlier ones into $L$, which has zeros on and above its diagonal. The equations for all steps become
+
+$$
+(I + L)\,U = V .
+$$
+
+So the two designs can be stated side by side. Attention stores $U = V$, which is what you get by treating $L$ as zero. DeltaFormer solves the system. With an exponential match this is attention plus a correction, and with a plain inner product it is [DeltaNet](https://arxiv.org/abs/2406.06484), a linear model that came earlier.
+
+## In blocks
+
+A triangular system is solved from the top down, each row using the ones above. Done one token at a time, this would throw away the parallelism that made transformers practical. Numerical linear algebra has had the remedy for decades: go down in blocks.
+
+Suppose all earlier blocks $p$ are finished and we come to block $c$. Its rows of the system read
+
+$$
+U_c = (I + L_{cc})^{-1}\,\bigl(V_c - L_{cp}\,U_p\bigr).
+$$
+
+The product $L_{cp}\,U_p$ is an attention read. The keys of the current block are the queries, and the memory is everything before it. What remains is a small triangular solve inside the block. For $T$ tokens in blocks of $C$ the reads cost $T^2 d$, the same as attention. The solves add $TCd + TC^2$. Only $T/C$ steps have to happen one after another.
+
+On 512 random tokens, blocks of 64 take 8 steps in sequence and agree with the token-by-token loop to fifteen digits.
+
+The first version of this article derived something else at this point. It inverted a sum of outer products of values and keys with the Woodbury identity, arrived at a formula unlike the one in the paper, and suggested a misprint. The paper was right. The matrix to invert holds matches between keys, and no identity is needed beyond going down in blocks.
+
+## The shell game
+
+What does overwriting buy, apart from a correct value for A? Take five cups with something under each, and let the memory hold what is under which cup, with one key $e_i$ per cup.
+
+A swap of cups $i$ and $j$ is a single write. Use the key $d = e_i - e_j$ and the value zero. The delta rule then removes from the memory $S$ whatever it returns along $d$:
+
+$$
+S \;\leftarrow\; S - (S d)\,d^{\top} .
+$$
+
+Look at what happens to the entry for cup $i$. Since $d^{\top} e_i = 1$, it becomes $S e_i - (S e_i - S e_j) = S e_j$. In the same way the entry for cup $j$ becomes $S e_i$. The contents have changed places.
+
+One write per swap, and it does not matter how many there are. After 100,000 random swaps the memory agrees with the cups exactly.
+
+[The previous article](/posts/transformer-tc0/) explains why this is remarkable. Following five cups is very probably beyond any fixed transformer in a single pass, because it cannot be done by counting. A single layer with the delta rule does it. Nothing has been outwitted: the layer contains a computation that runs along the sequence, the triangular solve, and the extra depth is in there.
+
+In the paper, one layer learns the five-cup task perfectly when the match function suits it and the sequences are lengthened step by step. The authors also test it on finding paths in graphs of 32 nodes.
+
+## The edge of stability
+
+There is a catch in the key $e_i - e_j$, and it is worth finding, because it says something about all such models.
+
+Write the same key again and again. Each write corrects the error left by the last one, and multiplies it by $1 - \kappa(k,k)$. If keys match themselves with strength 1, the first write removes the error completely. For any strength between 0 and 2 the error dies out. Above 2 it grows.
+
+| Match of a key with itself | Error after 1 rewrite | After 10 | After 50 |
+|--:|--:|--:|--:|
+| 0.5 | 0.5 | 0.001 | 0 |
+| 1 | 0 | 0 | 0 |
+| 1.5 | −0.5 | 0.001 | 0 |
+| 2 | −1 | 1 | 1 |
+| 2.1 | −1.1 | 2.6 | 117 |
+
+The key $e_i - e_j$ has squared length 2. The swap sits exactly on the boundary, with a factor of $1 - 2 = -1$ that neither fades nor explodes.
+
+This is no accident. A swap done twice changes nothing, so its factor must be a number whose square is 1. A memory with a safety margin, one in which every rewrite shrinks something, slowly forgets and cannot track swaps forever. The same condition has turned up in linear models, where state tracking appears only once the update may have negative eigenvalues [@siems2025deltaproduct]. The power to track state and numerical safety pull against each other, and the useful point lies on the line between them.
+
+The practical side is that matches must be normalized. With self-matches of 2.5, solving the system for 512 writes to 16 repeated keys produces entries near ten million. The paper scales the look-up for this reason. By the argument above, a look-up that is scaled down gives away some of the power to track, so even this is a compromise.
+
+## What you pay and what you get
+
+| | Attention | DeltaFormer |
+|:--|:--|:--|
+| Writing a token | Append the value | Look up, then append the difference |
+| A key written twice | Returns an average | Returns the latest value |
+| Does order matter? | Only through position codes | Yes, by construction |
+| Steps in sequence during training | 1 | $T/C$ |
+| Numerical risk | Little | Unbounded if self-matches exceed 2 |
+| Evidence | Everything we use | Small, synthetic tasks |
+
+The last row deserves emphasis. Synthetic tasks are the right instrument for asking what a layer can do at all. They do not say whether text rewards it. For much of language an average over everything relevant may be what is wanted, and a log may be the better data structure. Where a document changes its mind, a variable is reassigned, or a character leaves the room, the latest value is the right one.
+
+## About this version
+
+Every number above comes from [check.py](https://github.com/MythosAd/MythosAd.github.io/blob/source/src/content/posts/deltaformer/check.py). Besides the wrong derivation, the first version listed parity and path-finding as the standard examples between TC⁰ and NC¹. Neither belongs there, as the article on [forward passes](/posts/transformer-tc0/) explains. Tracking swaps does.
+
+## References
+
+[^ref]

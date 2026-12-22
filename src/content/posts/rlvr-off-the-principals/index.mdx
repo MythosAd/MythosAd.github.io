@@ -1,0 +1,110 @@
+---
+title: "RL avoids the important weights: how much of that is rounding?"
+description: "Reinforcement learning changes few of a model's weights, the same ones in every run, and not the important ones. A model with no preferences at all, in which only bfloat16 rounding decides what is visible, reproduces nearly the same numbers."
+date: 2025-11-13
+updated: 2026-12-22
+topic: Reinforcement learning
+paper: https://arxiv.org/abs/2511.08567
+featured: true
+cover: ./cover.png
+coverCaption: "Four hundred weights, drawn in proportion to their size. All received random updates of the same typical size; yellow marks those whose stored bfloat16 value changed."
+tldr: "A recent paper finds that RL updates land on the same small set of weights across runs and steer clear of the principal ones, and explains this by the geometry of the pretrained model. I compare its numbers with a null model: random updates of one typical size for every weight, stored in bfloat16. Where five real runs overlap by 0.58 and chance would give 0.43, rounding alone gives 0.54 to 0.57. A deeper cause may exist, but these statistics cannot show it. A comparison with float32 weights could."
+---
+
+import data from './data.json';
+
+Reinforcement learning with verifiable rewards is expensive and it works. One would expect it to leave deep marks on a model. Compare the weights before and after, though, and most of them are exactly the same.
+
+*The Path Not Taken* is a careful study of this puzzle [@zhu2025path]. It reports three regularities. After supervised fine-tuning, between 0.6% and 18.8% of the stored weights are unchanged; after reinforcement learning, between 36.3% and 91.7%. The weights that do change are to a large extent the same ones in different runs, even when data and algorithm differ. And they tend not to be the *principal* weights, the large entries that carry the dominant directions of each matrix.
+
+The authors read this as a sign of geometry. A pretrained model, they argue, has ridges and plains, and reinforcement learning is steered around the ridges. The first version of this article summarized the paper and accepted the reading. This one asks how far the same regularities can be explained by something much duller.
+
+## The dull explanation
+
+The weights in question are stored in bfloat16, a format with eight significant bits. Between 1 and 2 it can represent 128 different numbers, spaced 0.0078 apart. Between 1/64 and 1/32 it can also represent 128 numbers, spaced 0.00012 apart. The spacing grows with the size of the number.
+
+A change smaller than half the spacing is rounded away. So whether an update leaves a trace depends on the size of the weight it lands on. Give every weight a random nudge of the same typical size, say 0.003 standard deviations of the matrix. The nudge shows up in 93% of the weights near 0.1 standard deviations, in 37% of those near 1, and in 1% of those near 3.
+
+Small weights change easily, and large weights hardly ever. So far we have said nothing about learning.
+
+The paper knows this mechanism well. It is the third of the "three gates" in its theory, after a limit on the size of each step and the steering by geometry. In the authors' view rounding only amplifies the pattern, and geometry causes it. That is a quantitative claim. It can be checked by leaving the geometry out.
+
+## A model with no preferences
+
+Take a trained weight matrix. Add independent random numbers of one typical size to all entries, whatever their value and position. Store the result in bfloat16 and mark the entries whose stored value changed. That is one "run". The paper also compares bfloat16 values, with a tolerance of $10^{-3}$. I have read that tolerance as relative, in which case it is finer than one bfloat16 step and the two ways of counting agree. If it is absolute, this comparison has to be redone. It has no preferences and no memory of what the matrix is for. A second run with fresh random numbers is a second experiment.
+
+I used nine matrices, 654,400 weights in all, from a small text recognizer with transformer blocks. The size of the updates was set so that the share of changed weights matches the runs in the paper. Then I asked the paper's question: how much do the changed sets of two runs overlap? The measure is the size of the intersection divided by the size of the union. Two unrelated sets also overlap a little, and that value is called chance.
+
+<Figure caption="Overlap between runs, for seven kinds of weight matrix. Dots: five RL runs of a 1.5B model, from Table 2 of the paper. Curve: random updates of one size, rounded to bfloat16. Gray: what unrelated sets would give.">
+<Plot
+  alt="Overlap of changed weights against the overlap expected by chance. Seven dots between 0.55 and 0.60 lie almost on the curve of the rounding-only model, far above the chance line."
+  height={330}
+  x={{ label: 'Overlap expected by chance', min: 0.36, max: 0.48, ticks: [0.36, 0.4, 0.44, 0.48] }}
+  y={{ label: 'Overlap of the changed weights', min: 0.35, max: 0.65, ticks: [0.35, 0.45, 0.55, 0.65] }}
+  series={[
+    { name: 'Chance', data: [[0.36, 0.36], [0.48, 0.48]], tone: 'grey', dash: true, at: 0.45, side: 'below' },
+    { name: 'Rounding alone', data: data.null, at: 0.385, side: 'below' },
+    { name: 'Five RL runs', data: data.runs.map(([x, y]) => [x, y]), tone: 'ochre', dots: true, at: 0.43, side: 'above' },
+  ]}
+/>
+</Figure>
+
+The dots lie almost on the curve. Averaged over the seven kinds of matrix, chance is 0.431, the real runs give 0.578, and rounding alone gives 0.572. For the query matrices the paper reports 0.580, and the null model 0.572.
+
+The one thing I had to assume is the shape of the random updates. The curve uses the bell curve. Distributions with heavier tails do a little worse:
+
+<Table caption="Mean overlap over the seven kinds of matrix, for three shapes of the random update.">
+
+| Updates drawn from | Overlap | Share of the excess over chance |
+|:--|--:|--:|
+| Gaussian | 0.572 | 96% |
+| Student t with 3 degrees of freedom | 0.556 | 85% |
+| Laplace | 0.541 | 75% |
+| *Five RL runs* | *0.578* | |
+
+</Table>
+
+Between three quarters and nearly all of the excess overlap is what rounding would produce by itself.
+
+## The other signs
+
+**Avoiding the principal weights.** The paper marks the entries that are largest in a low-rank approximation of the matrix and finds that RL touches them less often than chance. In the null model, the half of the entries marked this way receives 45% of the visible changes at the density of the runs above, and 35% when 92% of the weights stay unchanged. Principal entries are large, and large entries hide their updates. No steering is involved.
+
+**The rotation test.** In its most striking experiment, the paper rotates two layers in a way that leaves the function of the model intact. In those layers, and only there, the overlap with other runs falls to chance. This is offered as evidence that geometry causes the bias. The null model does the same: after rotating one of the two copies the overlap is 0.423, with chance at 0.421. A rotation leaves the function alone but reshuffles which entries are large.
+
+**The contrast with fine-tuning.** Supervised fine-tuning makes larger changes, larger changes survive rounding, and so the pattern fades. The paper notes that raising the learning rate of RL has the same effect.
+
+None of this is evidence *against* geometry. It means that these three observations do not tell the two explanations apart.
+
+## What rounding does not explain
+
+Some of the paper's findings are of a different kind, and they stand on their own.
+
+- **RL changes weights by little.** Rounding decides which small changes are visible. It does not say why they are small. The paper's first gate, a bound on how far each step can move the policy, speaks to that.
+- **Training only some of the weights.** Allowing updates only on the principal half gave a score of 53.8, a random subset 55.3, the small-magnitude weights 56.7, and all weights 57.4. If the weights were held in float32 during training, rounding had no part in this ranking and it is the best evidence for the theory. If they were held in bfloat16, updates to large weights were lost along the way and the ranking is what the null model predicts. The paper does not say which.
+- **LoRA against PiSSA.** An adapter initialized along the principal directions brought no gain in RL and collapsed earlier at high learning rates. This is a direct experiment about training and does not depend on counting changed entries.
+- **The remainder.** Real updates are not independent random numbers, and up to a quarter of the excess overlap is left unexplained in the least favorable case.
+
+## How to settle it
+
+Three checks would separate the explanations. The second needs no training at all.
+
+1. Repeat the overlap analysis on weights kept in float32, ranking entries by the size of their change. If the preference is real, it is there before rounding.
+2. When only bfloat16 checkpoints exist, replace the uniform chance level by one that is matched for the size of the weights. I did not find such a baseline in the paper.
+3. State the precision of the masked training runs, or repeat them in float32.
+
+## What to do in the meantime
+
+If you compare checkpoints in bfloat16, remember that you are looking through a filter that hides changes to large weights.
+
+If you design a fine-tuning method for RL, rely on the experiments that trained something, and not on maps of where the weights changed. "RL prefers the small weights" may turn out to be a fact about learning. For now it is a fact about files.
+
+As a fact about files it is useful, though. A stored model that differs from its parent in 10% of its entries can be shipped as a small patch, whatever the reason.
+
+## About this version
+
+The null model is in [check.py](https://github.com/MythosAd/MythosAd.github.io/blob/source/src/content/posts/rlvr-off-the-principals/check.py), with instructions for obtaining the matrices. They come from a small vision model and not from the language model in the paper, whose weights may have a different distribution of sizes. Anyone with the original checkpoints can repeat the test in a few minutes, and I would be glad to be corrected.
+
+## References
+
+[^ref]

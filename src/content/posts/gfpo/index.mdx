@@ -1,0 +1,109 @@
+---
+title: "GFPO: the filter that stops answers from growing"
+description: "GFPO trains only on the shortest answers and is said to teach a model to think less. Its update contains nothing against length. It removes a reward for length, and it shortens answers only where the short ones are already mostly right."
+date: 2025-08-15
+updated: 2026-12-22
+topic: Reinforcement learning
+paper: https://arxiv.org/abs/2508.09726
+cover: ./cover.png
+coverCaption: "Twenty-four sampled answers by length; only the eight shortest (blue) are used for learning (illustration)."
+tldr: "Group Filtered Policy Optimization samples many answers, keeps the shortest and trains on those alone. The discarded answers receive no signal, so nothing in the update says that long is bad. In a small exact model, long answers become rarer only when short answers are right more than half the time. Below that point the filter merely takes away most of the push toward length, which is what the published results measure. Its real cost is on hard questions, where it can throw away the only right answer."
+---
+
+import data from './data.json';
+
+Models trained by reinforcement learning on right-or-wrong rewards tend to write longer and longer answers. Group Filtered Policy Optimization (GFPO) has a disarmingly simple remedy [@shrivastava2025gfpo]. Sample more answers than you need, keep the shortest ones, and train on those as if the others had never been written. On Phi-4-reasoning it removes 46 to 71 percent of the growth in length that ordinary training causes, with accuracy intact.
+
+The paper's slogan is that sampling more teaches a model to think less. The obvious reading is that the model learns to dislike long answers. Look for the place in the update where that dislike is expressed, though, and you will not find one.
+
+## Eight answers by hand
+
+Sample eight answers and keep the shortest four. Say three of the four are right and one is wrong. GFPO now does what GRPO does, inside the kept group only: subtract the mean reward, divide by the standard deviation. The mean is 0.75 and the standard deviation 0.43, so each right answer receives $+0.58$ and the wrong one $-1.73$.
+
+The four long answers receive zero. They are not punished. Two of them may have been right, and nobody will ever know.
+
+So a long answer is never pushed down. If long answers nevertheless become rarer, it must be for an indirect reason, and probability offers only one: something else went up.
+
+## When long answers lose
+
+Think of the model as choosing between four kinds of answer, short or long and right or wrong, through a softmax. This is crude, but it captures the assumption that learning from one short right answer helps other short right answers.
+
+An update adds $g_i$ to the logit of kind $i$. The log-probability of kind $j$ then changes by
+
+$$
+g_j - \sum_i p_i\,g_i ,
+$$
+
+its own push minus the average push. When all the kept answers are short, the long kinds have $g_j = 0$. The payments in the kept group cancel, so short-right receives some total $+G$ and short-wrong receives $-G$. A long answer therefore changes by
+
+$$
+-\,G\,\bigl(p_{\text{short, right}} - p_{\text{short, wrong}}\bigr).
+$$
+
+Everything is in the bracket. **Long answers become rarer if short answers are right more often than wrong, and more common if they are not.** The sign turns at one half, whatever the accuracy of the long answers, because the filter has made sure that no one looks at them.
+
+<Figure caption="Expected change in the share of long answers per step, computed exactly for 16 sampled answers. Half of all answers are long, and 60% of the long ones are right.">
+<Plot
+  alt="Push on the share of long answers against accuracy of short answers. GRPO falls from plus 0.25 to minus 0.14, crossing zero at 60 percent. GFPO stays close to zero, crossing at one half. GRPO with a price on length lies below GRPO everywhere."
+  x={{ label: 'Accuracy of the short answers', min: 0, max: 1, ticks: [0, 0.25, 0.5, 0.75, 1], names: ['0', '25%', '50%', '75%', '100%'] }}
+  y={{ label: 'Push toward long answers', min: -0.3, max: 0.3, ticks: [-0.3, -0.15, 0, 0.15, 0.3] }}
+  rule={[{ y: 0 }]}
+  series={[
+    { name: 'GRPO', data: data['GRPO'], tone: 'grey', at: 0.24, side: 'above' },
+    { name: 'GFPO', data: data['GFPO'], at: 0.15, side: 'below' },
+    { name: 'GRPO with a price on length', data: data['GRPO with a length price'], tone: 'ochre', dash: true, at: 0.7, side: 'left' },
+  ]}
+/>
+</Figure>
+
+The figure adds the case where some long answers survive the filter because there were not enough short ones. The picture stays the same. GRPO pushes toward whichever length is more accurate, so when short answers rarely work it pushes hard toward long ones. At 10% short accuracy the push is 0.23. The filter cuts it to 0.07. The pressure has not been reversed. More than two thirds of it is gone.
+
+This fits what the paper reports. Its measure is the reduction in length *inflation*, the growth relative to the model before training. Removing the push toward length is enough to reduce inflation. Making answers shorter than they were at the start is a stronger claim, and the update supports it only on questions the model can already answer briefly.
+
+## What the filter throws away
+
+The first version of this article complained that GFPO discards negative examples. That is the smaller loss. Consider a hard question, where 5% of all answers are right and most of the right ones are long. A group of 16 has turned up a right answer. How often does keeping the shortest eight discard every right answer in the group?
+
+| Right answers that are long | Groups that lose all of them |
+|--:|--:|
+| 50% | 39% |
+| 80% | 66% |
+| 100% | 88% |
+
+In those groups, what remains is all wrong. The rewards are equal, the standard deviation is zero, and nothing is learned. The model solved the problem and was not told. At 5% accuracy one right answer carries as much information as 58 wrong ones, by the count in [One gradient, three stages](/posts/llm-rl-algorithms/), so this is an expensive way to save tokens.
+
+At the other end nothing happens either. Once the short answers are all right, the kept group is unanimous and the pressure stops. The filter works in the middle, on questions the model can sometimes solve briefly.
+
+## A filter or a price
+
+The alternative is to charge for length in the reward. Both have a use.
+
+| | Filter | Price on length |
+|:--|:--|:--|
+| Where length enters | Which answers are compared | What an answer earns |
+| Exchange rate between length and accuracy | None to set | Must be set, and tuned |
+| A short wrong answer against a long right one | Never compared | Compared, and may win |
+| Hard questions solved only at length | Learns nothing | Still learns |
+| Pressure when short answers mostly fail | Toward length, but weak | Depends on the price |
+
+The filter's great practical virtue is in the second row. No one has to decide how many tokens a percentage point of accuracy is worth. Its weakness is in the fourth.
+
+## Repairs
+
+The first version proposed three softer variants. With the analysis in hand they can be judged.
+
+- **Charge discarded answers a fixed small amount.** This pushes long answers down directly, right or wrong. It is a price on length after all, with the exchange rate hidden in the size of the charge.
+- **Compare discarded answers with a second baseline of their own.** This recovers the lost right answers. It also brings back a push toward length whenever the long answers are the better ones.
+- **Turn the filter on gradually.** Train without it until the short answers begin to succeed, then filter. This one follows from the sign rule: the filter does what its name promises only above one half, so wait until the question is there.
+
+A combination of the last two seems worth trying: filter a question only when its short answers are already right more often than not, and train on everything otherwise. It needs no exchange rate, and it does not discard answers on questions that are still being learned. I have not tested it.
+
+Nothing here is special to length. Filtering is a way of choosing which answers to compare, and any property can be the criterion: cost, format, the use of a tool. The same rule applies to all of them. What you filter out is not punished. It is forgotten.
+
+## About this version
+
+The curves and the table are computed in [check.py](https://github.com/MythosAd/MythosAd.github.io/blob/source/src/content/posts/gfpo/check.py). The four-kind model leaves out everything that a network shares between short and long answers, so it describes the direction of the push and not its size.
+
+## References
+
+[^ref]

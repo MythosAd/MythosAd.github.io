@@ -1,0 +1,116 @@
+---
+title: "What one forward pass can compute: constant depth, and where it ends"
+description: "A transformer takes the same number of steps for ten tokens as for a hundred thousand. That is enough for anything that can be done by counting, parity included, and very probably not enough to follow a ball under five moving cups."
+date: 2025-08-17
+updated: 2026-12-22
+topic: Theory
+cover: ./cover.png
+coverCaption: "A threshold circuit (illustration). A gate may read any number of inputs, but the number of layers does not grow with the input."
+tldr: "One pass through a transformer has a fixed depth, whatever the length of the input. Problems that reduce to counting fit into fixed depth, because a single gate can add up any number of inputs. Problems in which the order of many steps matters, such as tracking swaps, are believed not to fit. Looping, writing intermediate steps down, and carrying a state are three ways to buy more depth, each with its own price."
+---
+
+A transformer has a fixed number of layers. Give it ten tokens or a hundred thousand, and it takes the same number of steps, one per layer. Whatever it computes in a single forward pass must therefore be computable in a number of steps that does not grow with the input.
+
+That is the whole subject. The rest is finding out which problems are like that.
+
+## Two ways to fold a list
+
+Adding up a list of numbers and following a list of swaps look like the same program:
+
+```python
+from functools import reduce
+
+total = reduce(add, numbers)        # 3 + 1 + 4 + 1 + 5
+cups  = reduce(compose, swaps)      # this swap, then that one
+```
+
+Both walk along the list with a running value. Both operations are associative, so the brackets can be moved, and the walk can be turned into a tournament: combine neighbors in pairs, then combine the pairs, and so on. A list of 100,000 items takes 17 rounds in place of 99,999 steps.
+
+The two differ in one respect. Addition does not care about order and composition does. Exchange the first two of five cups and then shift all five along, and you get one arrangement. Shift first and exchange afterwards, and you get another. To know a sum, it is enough to know how many of each number the list contains. That is a matter of counting. And counting, it turns out, needs no rounds at all.
+
+## Counting in two layers
+
+Circuit theory has an idealized part that counts in one step. A *threshold gate* reads any number of inputs, adds them up with fixed weights, and fires if the sum reaches a threshold. Build a circuit from such gates, with a number of layers that does not depend on the input length and a number of gates that grows no faster than a polynomial, and the problems it can solve form the class TC⁰. The T stands for threshold. The zero is an exponent: depth may grow like $\log^0 n$, which is to say not at all.
+
+How much can be done this way? Take parity, the question whether the number of ones in a string of bits is odd. It has a reputation for being hard, because flipping any single bit flips the answer. The first version of this article said that it lies beyond TC⁰. Here it is in two layers:
+
+```python
+def gate(inputs, weights, threshold):
+    total = sum(x * w for x, w in zip(inputs, weights))
+    return int(total >= threshold)
+
+def parity(bits):
+    n = len(bits)
+    at_least = [gate(bits, [1] * n, j) for j in range(1, n + 1)]
+    signs = [1 if j % 2 else -1 for j in range(1, n + 1)]
+    return gate(at_least, signs, 1)
+```
+
+In the first layer, gate $j$ asks whether there are at least $j$ ones. If there are five, gates 1 to 5 fire. The second layer adds the firing gates with alternating signs. Five of them give $1 - 1 + 1 - 1 + 1 = 1$, six give 0. That is parity, with $n + 1$ gates.
+
+Nothing about the trick is specific to parity. Any property of a count can be read off in the same way. The class for which parity really is out of reach is a smaller one, AC⁰, whose gates can say "all" and "any" but cannot add.
+
+## Attention is a counting machine
+
+An attention head computes an average over all positions, weighted by how well each position matches. An average is a sum, and a sum is what threshold gates are good at. The argument that a transformer fits into TC⁰ makes this precise in three steps.
+
+1. Suppose numbers are kept to a few more bits than it takes to tell the positions apart, that is, $O(\log n)$ bits. A function of one or two such numbers, an exponential or a division, has only polynomially many possible inputs. A circuit can hold the answers in a table.
+2. Adding up $n$ such numbers is counting, bit by bit, and takes constant depth.
+3. A layer consists of a fixed number of these operations, and the model of a fixed number of layers.
+
+So a fixed transformer with this precision solves only problems in TC⁰ [@merrill2023parallelism]. The conclusion survives much more precise arithmetic [@chiang2025tc0], and there is a good survey of the many variants [@strobl2024survey].
+
+Does it hold in the other direction? The first version of this article had "equivalent to TC⁰" in its title. What is known is subtler. If a transformer is given blank tokens to use as scratch paper, polynomially many of them, then in an idealized form it recognizes exactly the problems in TC⁰ [@merrill2025padding].[^ideal] Without the scratch paper, only the containment is established.
+
+[^ideal]: The idealization is attention that averages over the best-matching positions and ignores the rest. The class is the uniform one, in which a single simple rule builds the circuits for all lengths.
+
+## Where it ends
+
+Now the other fold. A ball lies under one of five cups. The cups are swapped, two at a time, for as long as you like. Where is the ball?
+
+There are 120 arrangements of five cups, and combining them depends on the order. This problem has a precise place on the map. It is complete for NC¹, the class of problems solved by ordinary two-input circuits in logarithmic depth, which is what the tournament with its 17 rounds is. Complete means that if the cups could be followed in constant depth, so could everything else in NC¹.
+
+Hardly anyone believes that, and no one has disproved it. The honest statement carries a condition: **unless TC⁰ and NC¹ are the same, no fixed transformer can follow five cups through arbitrarily many swaps in one pass.**
+
+<Table caption="What one pass can and cannot do. The last three rows assume that the standard conjectures about these classes hold.">
+
+| Problem | What it takes | One pass |
+|:--|:--|:--|
+| Sum, majority, parity, sorting | Counting, constant depth | Enough |
+| Following five cups, evaluating a bracketed formula | Logarithmic depth | Not enough |
+| Is there a path from A to B along one-way streets? | More than that, complete for the class NL | Not enough |
+| The result of a program after $n$ steps | About $n$ steps, as far as anyone knows | Not enough |
+
+</Table>
+
+The first version filed path-finding under NC¹. It is complete for NL, which contains NC¹, so it is at least as hard as the cups.
+
+## Three ways to buy depth
+
+What a single pass lacks is depth that grows with the problem. There are three common ways to get it, and each is paid for in a different currency.
+
+| | What grows | What it costs |
+|:--|:--|:--|
+| Loop over the same layers | The number of passes | Latency, and a rule for when to stop |
+| Write the steps down | The number of tokens | One full pass per token, strictly in sequence |
+| Carry a state along | The number of updates to the state | Training is harder to run in parallel |
+
+**Looping** is the most direct. With a number of loops that grows like $\log n$, the padded transformers mentioned above move up exactly one class, to TC¹ [@merrill2025padding]. [HRM](/posts/hrm/) is a loop of this kind, with a fixed count.
+
+**Writing the steps down** is what a chain of thought does. The running value of the fold leaves the network, becomes text such as "the ball is under cup three", and is read back in at the next step. A model that cannot say at a glance where the ball is has no trouble when it may note the position after every swap. Seen from here, a chain of thought is a running value kept on paper.
+
+**Carrying a state** puts the running value inside the layer. [DeltaFormer](/posts/deltaformer/) does it by changing how attention writes to its memory.
+
+## What this does not say
+
+The result is about inputs that grow without limit. For five cups and twenty swaps, a network with enough layers can do the job, and a large enough one could memorize it.
+
+It is about what is possible, not about what is learned. A two-layer circuit for parity exists. Whether gradient descent finds it is a different question, and the answer may well be no.
+
+And it is about worst cases. Whether ordinary language contains many chains of dependent steps, long enough for the limit to be felt, is something to measure and not to prove.
+
+**An exercise.** Change the second row of weights in `parity` so that the same two layers decide whether the number of ones is divisible by three. Then try to write a version for the cups, and find the point at which you need to know the order. The first part is solved in [check.py](https://github.com/MythosAd/MythosAd.github.io/blob/source/src/content/posts/transformer-tc0/check.py), which also checks the parity circuit on every input of up to twelve bits.
+
+## References
+
+[^ref]

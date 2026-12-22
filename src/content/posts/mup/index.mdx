@@ -1,0 +1,120 @@
+---
+title: "μP: tune the small model, train the large one"
+description: "The best learning rate of a small network wrecks a wide one, because a single step moves a wide layer further. Undo that, layer by layer, and the settings found on the small network carry over."
+date: 2025-08-25
+updated: 2026-12-22
+topic: Theory
+paper: https://arxiv.org/abs/2203.03466
+code: https://github.com/microsoft/mup
+cover: ./cover.png
+coverCaption: "Loss against learning rate at eight widths (illustration). Under μP the best learning rate stays where it is as the network grows."
+tldr: "Random contributions to a sum grow like the square root of n, aligned ones like n. Training steps are aligned, so a fixed learning rate moves a wide layer further than a narrow one. Maximal update parametrization scales initialization and learning rates so that every layer moves equally at every width. In a small experiment the best Adam learning rate halves with every doubling of the width under the usual rules. With μP it stays at the same value from width 64 to 1,024."
+---
+
+import data from './data.json';
+
+export const best = (d) => Object.entries(d).map(([, c]) => c.reduce((a, b) => (b[1] !== null && b[1] < a[1] ? b : a)));
+export const lines = (d) => [['64', 'grey', 1.2], ['128', 'grey', 1.2], ['256', 'grey', 1.6], ['512', 'blue', 1.6], ['1024', 'blue', 2.6]].map(([w, tone, width]) => ({ name: w === '1024' ? 'Width 1,024' : `Width ${w}`, data: d[w], tone, width, quiet: !['64', '1024'].includes(w), at: w === '64' ? -11.6 : -12.6, side: w === '64' ? 'right' : 'left' }));
+
+Nobody tunes a large language model by trial and error. One trial costs too much. The natural plan is to try many settings on a small model with the same architecture, pick the best, and use them on the large one.
+
+With the usual way of setting up a network, the plan fails, and it fails in a regular way. Here is a small network trained at five widths. Each curve shows the final loss for a range of learning rates.
+
+<Figure caption="The usual setup: one learning rate for all layers. Loss after 300 steps of Adam on a small regression task, for widths 64 to 1,024. Dots mark the best rate at each width.">
+<Plot
+  alt="Loss against learning rate at five widths. The best learning rate moves left by one power of two each time the width doubles, from two to the minus seven to two to the minus eleven."
+  height={280}
+  x={{ label: 'Learning rate', min: -14, max: -4, ticks: [-14, -12, -10, -8, -6, -4], base: 2 }}
+  y={{ label: 'Loss', min: 0.005, max: 1.5, ticks: [0.01, 0.1, 1], names: ['0.01', '0.1', '1'], log: true }}
+  digits={3}
+  series={[...lines(data.standard), { name: '', data: best(data.standard), tone: 'ochre', dots: true, quiet: true }]}
+/>
+</Figure>
+
+Every time the width doubles, the best learning rate is cut in half. At width 1,024, the rate that was best at width 64 gives a loss of 0.25, where 0.01 was possible.
+
+A shift this regular must have a simple cause. If we can find it, we can cancel it.
+
+## Two ways to add up n numbers
+
+A unit in a network adds up $n$ products of a weight and an input, $y = w_1 x_1 + \cdots + w_n x_n$.
+
+At the start the weights are random. The products have random signs and mostly cancel, and the size of the sum grows like $\sqrt n$. With inputs and weights of size 1, it is about 8 for 64 inputs and about 32 for 1,024.
+
+Now take one training step. The gradient with respect to the weights of the unit is an error signal times the input, so the change in the weights is lined up with the input that caused it. The products $\Delta w_i\,x_i$ all have the same sign. Nothing cancels, and the sum grows like $n$: about 51 for 64 inputs and 816 for 1,024.
+
+That is the whole theory. **Random sums grow like $\sqrt n$, aligned sums grow like $n$.** Initialization has to deal with the first fact, learning rates with the second. A setup that deals only with the first will learn faster and faster as it grows wider, until it breaks.
+
+## Initialization
+
+To keep $y$ the same size at every width, the weights must shrink like $1/\sqrt n$, which is a variance of $1/n$. If the next step is a ReLU, which sets negative values to zero, half of the mean square is lost in each layer, and a variance of $2/n$ makes up for it.[^relu]
+
+[^relu]: It is the mean square $\mathbb{E}[y^2]$ that is halved. The variance falls further, to 34%, because the outputs no longer average to zero. The first version of this article mixed up the two.
+
+One layer needs special treatment. After some training, the output weights are the sum of a random part, left over from initialization, and a learned part. The learned part, being aligned, needs entries of size only $1/d$ to have its full effect at width $d$. The usual random part has entries of size $1/\sqrt d$ and drowns it, more thoroughly the wider the network is. So μP starts the output weights at size $1/d$, a variance of $1/d^2$, and the two parts meet as equals.
+
+## Learning rates
+
+We want one step to move the output of every layer by the same amount at every width. For each layer the question is how many of its inputs grow with the width, and how large a change the optimizer makes to a single weight.
+
+**Adam** makes this easy, because it changes every weight by about the learning rate $\eta$, whatever the size of the gradient. The input layer has a fixed number of inputs, so its output moves by about $\eta$ at any width, and nothing needs to be done. A hidden layer adds up $d$ aligned changes and moves by about $\eta\,d$. Its learning rate has to shrink like $1/d$. The same goes for the output layer.
+
+**SGD** changes a weight in proportion to its gradient, so we need the size of the error signal. With the output weights at size $1/d$, the signal that reaches each hidden unit has size $1/d$ as well. In a hidden layer this cancels the $d$ aligned terms, and the learning rate can stay as it is. The input layer has only the small signal and no sum to make up for it, and needs a rate that grows like $d$. The output layer has a signal of full size and a sum over $d$ terms, and needs $1/d$.
+
+**Muon** replaces the gradient matrix by an orthogonal one, which passes on the length of a vector unchanged. A hidden layer takes a vector with $d$ entries to another with $d$ entries, so each entry moves by about $\eta$. The input layer spreads a vector of fixed length over $d$ entries, each of which moves by $\eta/\sqrt d$. The output layer collects a vector of length $\sqrt d$ into a few entries, which move by $\eta \sqrt d$.
+
+<Table caption="The rules of μP for a network of width d. Entries are proportionalities; the constants are what you tune on the small model.">
+
+| Layer | Initial variance | Rate for SGD | Rate for Adam | Rate for Muon |
+|:--|:--|:--|:--|:--|
+| Input | $1/\text{inputs}$ | $d$ | $1$ | $\sqrt d$ |
+| Hidden | $1/d$ | $1$ | $1/d$ | $1$ |
+| Output | $1/d^2$ | $1/d$ | $1/d$ | $1/\sqrt d$ |
+
+</Table>
+
+These arguments juggle nine cases and it is easy to slip, so it pays to measure. Give all layers the same learning rate, take one step, and see how the movement of each layer's output grows with the width. The exponents should be the opposite of those in the table.
+
+<Table caption="Movement of a layer's output after one step, as a power of the width, measured from width 256 to 4,096. Predictions in parentheses.">
+
+| Layer | SGD | Adam | Muon |
+|:--|--:|--:|--:|
+| Input | −1.02 (−1) | 0.00 (0) | −0.50 (−½) |
+| Hidden | −0.05 (0) | 1.00 (1) | 0.01 (0) |
+| Output | 0.94 (1) | 0.99 (1) | 0.51 (½) |
+
+</Table>
+
+## Does the best learning rate stop moving?
+
+The same network, the same task and the same range of learning rates, now scaled by the rules for Adam relative to width 64:
+
+<Figure caption="The same experiment under μP. The best rate is 2⁻⁷ at all five widths.">
+<Plot
+  alt="Loss against base learning rate at five widths under muP. All five curves have their minimum at two to the minus seven, and wider networks reach lower loss."
+  height={280}
+  x={{ label: 'Learning rate at width 64', min: -14, max: -4, ticks: [-14, -12, -10, -8, -6, -4], base: 2 }}
+  y={{ label: 'Loss', min: 0.005, max: 1.5, ticks: [0.01, 0.1, 1], names: ['0.01', '0.1', '1'], log: true }}
+  digits={3}
+  series={[...lines(data.muP).map((s) => ({ ...s, at: s.name === 'Width 64' ? -10.6 : -9.6, side: s.name === 'Width 64' ? 'right' : 'left' })), { name: '', data: best(data.muP), tone: 'ochre', dots: true, quiet: true }]}
+/>
+</Figure>
+
+It does. Notice also what has *not* changed. With its rate tuned separately, the widest network reaches a loss of 0.010 under the usual setup and 0.014 here. μP does not make a better network. It makes a network whose settings can be found on a cheaper one.
+
+That is why it matters at scale. Yang and his coauthors used the method to tune large pretrained transformers through small ones [-@yang2022tp5].
+
+## What does not carry over
+
+- **Width only.** The argument is about sums over the width. Depth, training length, batch size and the amount of data change the best settings in ways these rules do not cover.
+- **Attention needs its own correction.** The match between a query and a key is a sum over the width too, and it becomes aligned during training. The reference implementation therefore divides it by $d$ in place of the usual $\sqrt d$.
+- **Normalization loosens everything.** A layer that rescales its input at every step hides errors in the scaling, which is one reason why networks set up in the usual way work as well as they do. The tables were derived for a plain network without it.
+- **The small model must not be too small.** The rules describe a trend for large widths. Here 64 was enough. A deep transformer may need more.
+
+## About this version
+
+The first version, in Chinese, closely followed an exposition by Su Jianlin and should have said so [@su2025mup]. His derivation goes through the change in the loss and arrives at the same table. This one goes through the movement of each layer's output and adds the measurements, which come from [check.py](https://github.com/MythosAd/MythosAd.github.io/blob/source/src/content/posts/mup/check.py).
+
+## References
+
+[^ref]

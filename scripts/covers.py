@@ -84,22 +84,15 @@ def react_context():
     rec(170, 110, W-340, H-220, 0); p.save('gipo-react-context')
 
 def rlvr():
-    """Curvature as terrain. Solid: least-cost route between two points. Dashed: the direct route."""
-    from contourpy import contour_generator; from skimage.graph import route_through_array
-    p = Plate(C['sky']); n = 5; X, Y = np.meshgrid(np.arange(0, W+n, n), np.arange(0, H+n, n))
-    pk = [(560,330,150,1.05),(880,640,165,1.2),(1130,250,140,1.0),(430,880,130,.75),(830,60,110,.55),(1370,760,150,.9),(130,430,120,.6),(1560,330,100,.45)]
-    Z = sum(a*np.exp(-((X-x)**2+(Y-y)**2*1.25)/(2*s*s)) for x, y, s, a in pk)
-    cg = contour_generator(X, Y, Z)
-    for i, l in enumerate(np.arange(.07, 1.3, .075)):
-        for q in cg.lines(l): p.line(q, w=2.2 + (1.6 if i % 4 == 3 else 0), a=.9)
-    A, B = (170, 700), (1450, 520)
-    edge = np.exp(-np.minimum(np.minimum(X, W-X), np.minimum(Y, H-Y))/28)*60
-    path, _ = route_through_array(.3+np.exp(6*Z)/12+edge, (A[1]//n, A[0]//n), (B[1]//n, B[0]//n), fully_connected=True, geometric=True)
-    q = np.array(path)[:, ::-1]*n*1.0; k = np.hanning(41); k /= k.sum()
-    for j in (0, 1): q[:, j] = np.convolve(np.pad(q[:, j], 20, mode='edge'), k, 'valid')
-    q[0], q[-1] = A, B
-    p.line([A, B], c=PAPER, w=6, dash=[2, 18]); p.line(q, c=PAPER, w=17); p.line(q, w=9)
-    for a in (A, B): p.dot(*a, 17, fill=PAPER, c=INK, w=7)
+    """Weights as dots, area by size. All get random updates of one typical size; marigold marks a changed bfloat16 value."""
+    rng = np.random.default_rng(4); p = Plate(C['night']); cols, rows = 25, 16
+    w = rng.standard_t(5, size=(rows, cols)); w = np.where(np.abs(w) < .04, .04, w)
+    ulp = lambda v: 2.0 ** (np.floor(np.log2(np.abs(v))) - 7)
+    store = lambda v: np.round(v / ulp(v)) * ulp(v)
+    w = store(w); hit = store(w + .0019 * rng.normal(size=w.shape)) != w
+    for (i, j), v in np.ndenumerate(w):
+        x, y = 118 + j * (W - 236) / (cols - 1), 104 + i * (H - 208) / (rows - 1)
+        p.dot(x, y, 3.4 + 21 * min(abs(v) / 2.6, 1) ** .5, fill=C['marigold'] if hit[i, j] else PAPER)
     p.save('rlvr-off-the-principals')
 
 def gipo():

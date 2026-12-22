@@ -1,0 +1,145 @@
+---
+title: "Frames for agents: pass arguments, return a value, forget the rest"
+description: "An agent that keeps everything in one context pays for its whole past at every step. Programs solved the same problem long ago with the procedure call. Here is what the idea buys an agent, what it costs, and where it stops fitting."
+date: 2025-11-20
+updated: 2026-12-22
+topic: Agents
+cover: ./cover.png
+draft: true
+coverCaption: "Scopes in a recursive call (illustration). Each call sees only its own frame."
+tldr: "A context window works like the frame of a procedure call, or it should. Give every task a fresh context with nothing but its arguments, let it return a short value, and throw the rest away. In a simple cost model, a job of 256 steps then reads 2.7 million tokens where one growing context reads 33 million, and a result is rewritten twice on its way to the answer where a rolling summary rewrites it 255 times. The price is that the caller has to know what to pass on."
+---
+
+import data from './data.json';
+
+An agent works on a job for 256 steps. At every step it reads its instructions and everything that has happened so far, thinks, acts, and adds about a thousand tokens to the pile. The pile is its context.
+
+At the last step it reads 258,000 tokens in order to write a thousand. Over the whole job it has read 33 million, each token 130 times on average. Double the number of steps and the reading goes up fourfold.
+
+Programs had this problem and no longer have it. A procedure that calls another does not hand over its history. It passes a few arguments. The other works in a space of its own, returns a value, and the space is thrown away. *Structure and Interpretation of Computer Programs* calls that space a frame and builds its model of evaluation on it.
+
+A context window is a frame. This article takes the sentence as a design.
+
+## An agent in a dozen lines
+
+```python
+def solve(task, args):
+    frame = [INSTRUCTIONS, task, args]      # a fresh context
+    while True:
+        step = model(frame)
+        if step.name == "return":
+            return step.value               # the frame is gone
+        if step.name in TOOLS:
+            result = TOOLS[step.name](step.args)
+        else:                               # not a tool: a new task
+            result = solve(step.name, step.args)
+        frame += [step, result]
+```
+
+Two things happen here. Every task gets a new frame with nothing in it but the instructions and its arguments. And a name that is not a tool is not an error. It is a task that nobody has worked out yet, so the agent calls itself on it.
+
+The second idea is an old way of writing programs. Write the procedure you need as though the ones it uses already existed, and define those afterwards. The same book calls this *wishful thinking*. ReCode makes it the control flow of an agent [@yu2025recode]: the model writes Python, an undefined function raises a `NameError`, the error is caught, and the model is asked to expand the missing call. It gets to see the call and the values of its arguments. It does not see the history.
+
+A small job then looks like this:
+
+```text
+report("rounding in bfloat16")
+├─ find_papers(topic, n=5)        → five links
+├─ read(link_1, topic)            → three sentences
+├─ read(link_2, topic)            → three sentences
+│  └─ fetch(link_2)               → forty pages
+└─ write(notes)                   → report.md
+```
+
+The forty pages exist in one frame only. The caller gets three sentences.
+
+## What it buys
+
+Compare three designs on the same job. The instructions take 2,000 tokens, a step adds 1,000, and a call returns 200. The first design keeps everything. The second keeps a summary of 4,000 tokens and rewrites it after every step. The third allows 16 steps in a frame and hands longer work to 16 calls.
+
+<Figure caption="Tokens read in total for a job of a given length. Both axes are logarithmic: the slope of the upper line is 2, that of the others is 1.">
+<Plot
+  alt="Tokens read against the number of steps. One growing context rises from 168 thousand at 16 steps to 8.4 billion at 4,096 steps. A rolling summary reaches 29 million and calls reach 44 million."
+  height={280}
+  digits={0}
+  x={{ label: 'Steps in the job', min: 16, max: 4096, ticks: [16, 64, 256, 1024, 4096], names: ['16', '64', '256', '1,024', '4,096'], log: true }}
+  y={{ label: 'Tokens read', min: 1e5, max: 1e10, ticks: [1e5, 1e6, 1e7, 1e8, 1e9, 1e10], names: ['100K', '1M', '10M', '100M', '1B', '10B'], log: true }}
+  series={[
+    { name: 'One growing context', data: data['one growing context'], at: 420, side: 'left' },
+    { name: 'Calls and returns', data: data['calls and returns'], tone: 'ochre', at: 2600, side: 'left' },
+    { name: 'Rolling summary', data: data['rolling summary'], tone: 'grey', at: 380, side: 'right' },
+  ]}
+/>
+</Figure>
+
+<Table caption="A job of 256 steps under the three designs.">
+
+| | Keep everything | Rolling summary | Calls |
+|:--|--:|--:|--:|
+| Tokens read, millions | 33.4 | 1.8 | 2.7 |
+| The same if cached tokens cost a tenth | 3.6 | 1.3 | 0.5 |
+| Largest context | 258,000 | 7,000 | 18,000 |
+| Times the first result is rewritten | 0 | 255 | 2 |
+| Chance that a detail in it survives, if each rewriting loses 1% | 100% | 8% | 98% |
+
+</Table>
+
+The rolling summary wins the first row and pays for it in the last. Everything the agent knows passes through the same small window again and again, and what is lost once does not come back.
+
+The second row is about caching. Model providers charge less for a beginning of the context that was read a moment ago. Keeping everything gains most from this, because its beginning never changes. A rolling summary gains little, because its text is new each time. Within a frame the context only grows, so calls gain too, and they end up cheapest.
+
+## What it costs
+
+Calls are paid for in forethought. In one growing context nobody has to decide what matters, since everything is there. A caller has to decide before the work has begun, and the callee knows only what it is told.
+
+There are two ways to get it wrong. Pass too little, and the callee guesses, or repeats work that has been done. Pass too much, and you are back at the first design.
+
+Programming languages know a way out, which is to pass a reference. The caller names a file, a line in a log or a variable, and the callee looks it up if it turns out to need it. Recursive language models take this furthest [@zhang2026rlm]. The entire prompt is a variable in a Python session, and the model writes code to look into it and to start calls on pieces of it.
+
+This suggests a rule. Pass by value what the callee is sure to need. Pass by reference what it may need. And keep [the complete record](/posts/self-improving-research-agent/) somewhere, so that there is something to refer to.
+
+## Choosing arguments is compression
+
+To write `read(link_2, topic)`, the model has to decide which of the thousands of tokens in its frame matter for this piece of work. That is the problem of writing a good summary, in small, many times in every job. And each time there is a test: did the callee succeed with what it was given?
+
+The value that comes back is a note for a reader who cannot see the work behind it. Such notes can be scored, and [GIPO](/posts/gipo/) is a proposal for how.
+
+This also answers a worry of mine from the first version. If compression is the aim, is a long search not a failure? It is not. A frame may take fifty steps to find a number. What has to be short is what leaves the frame.
+
+## Errors stop at the return
+
+A long transcript has no place for checking anything, because nothing in it is finished before everything is. A call ends. What it promised can be compared with what it returned: five links, a number with a unit, tests that pass.
+
+Suppose a job needs sixteen calls and each is right 95% of the time. Then all sixteen are right in 44% of the jobs. Now check every return, let the check catch nine errors in ten, and allow one more try. The figure rises to 89%.
+
+It is the natural place for a training signal as well. One reward after 256 steps says little about which step mattered. A reward at every return says more. The usual warning applies: a check that can be passed without doing the work will be.
+
+## Where the comparison ends
+
+Procedures that only take arguments and return values are easy to reason about. *Structure and Interpretation* stays with them for two chapters before it lets a variable change, and then shows what is lost. The order of events begins to matter, and a call can no longer be understood by itself.
+
+For agents, the variables that change are files, databases and mailboxes. An agent that edits a file has changed the world for every other frame, including those that have already read it. Two calls that write to the same file cannot run side by side.
+
+There is no avoiding this, since changing things is what agents are for. It can be kept in few hands:
+
+- Return a value where a value will do. Write a file when the file is the product.
+- Let one frame own each file, and let the others ask it for changes.
+- Record every change, so that a frame that starts later can find out what happened.
+
+## A skill is a definition
+
+So far every call is worked out afresh. When one has gone well, it can be kept: a name, a line on what it does, its arguments and its steps. That is a procedure definition, and it is what agents today call a skill. Every frame sees the name and the line. Only the call that uses it reads the steps.
+
+Definitions let a system grow while its frames stay small. They also spread mistakes, because a wrong definition is wrong wherever it is used. One success is thin evidence for keeping one.
+
+## What this does not show
+
+The numbers come from a model of the costs, in which all steps are the same size and the work splits evenly. Real work does not. If step 200 turns on a detail of step 3 that looked unimportant at the time, no caller will have passed it on, and the agent that kept everything wins. How often that happens is a question for experiments, and I have not done them. The loss of 1% per rewriting is an assumption too.
+
+## About this version
+
+The first version was a set of notes, in Chinese, about combining GIPO with ReAct and a context manager. Its central idea remains: scope is context. The derivation has moved to [its own article](/posts/gipo/). One claim was wrong. I wrote that an agent of this kind needs no limit on its depth, but the implementation of ReCode stops at ten levels by default, and mine would want a limit too. The costs are computed in [check.py](https://github.com/MythosAd/MythosAd.github.io/blob/source/src/content/posts/gipo-react-context/check.py).
+
+## References
+
+[^ref]

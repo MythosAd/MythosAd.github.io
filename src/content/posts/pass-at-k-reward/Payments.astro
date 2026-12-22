@@ -1,0 +1,71 @@
+---
+// What a right and a wrong answer receive when c of 32 answers are right, for any group size k.
+import Plot from '../../../components/Plot.astro';
+
+const N = 32, K = 4;
+const share = (w: number, k: number) => Array.from({ length: k }, (_, i) => Math.max(w - i, 0) / (N - i)).reduce((a, b) => a * b, 1);
+const pay = (c: number, k: number): [number, number] => {
+  const q = share(N - c, k);
+  if (q === 0 || q === 1) return [0, 0];
+  const right = Math.sqrt(q / (1 - q));
+  return [right, (-right * c) / (N - c)];
+};
+const curve = (k: number, i: 0 | 1) => Array.from({ length: N - 1 }, (_, j) => [j + 1, Number(pay(j + 1, k)[i].toFixed(4))] as [number, number]);
+---
+<div class="payments">
+  <p class="key"><span class="right">Right answer</span><span class="wrong">Wrong answer</span><span class="usual">k = 1, for comparison</span></p>
+  <Plot
+    alt="Payment to right answers, above zero, and wrong answers, below zero, against the number of right answers among 32. Larger groups flatten both curves, most of all on the right side."
+    x={{ label: 'Right answers among 32', min: 1, max: 31, ticks: [1, 8, 16, 24, 31] }}
+    y={{ label: 'Standardized payment to one answer', min: -6, max: 6, ticks: [-6, -3, 0, 3, 6] }}
+    series={[
+      { name: 'k = 1, right', data: curve(1, 0), tone: 'grey', width: 1.5, quiet: true },
+      { name: 'k = 1, wrong', data: curve(1, 1), tone: 'grey', width: 1.5, quiet: true },
+      { name: 'Right', data: curve(K, 0), quiet: true },
+      { name: 'Wrong', data: curve(K, 1), tone: 'ochre', quiet: true },
+    ]}
+  />
+  <div class="controls">
+    <label for="payments-k">Group size</label>
+    <input id="payments-k" type="range" min="1" max="8" value={K} />
+    <output for="payments-k">k = {K}</output>
+  </div>
+</div>
+
+<style>
+  .payments { background: #fff; --h: 320px; border-radius: 8px; padding-bottom: 14px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 24px; padding-top: 12px; border-top: 1px solid var(--rule); font: 400 14px/1.4 var(--sans); color: var(--ink-2); }
+  input { flex: 1 1 60px; min-width: 0; max-width: 190px; accent-color: var(--accent); }
+  output { min-width: 3.4em; font-weight: 600; color: var(--ink); }
+  .key { display: flex; flex-wrap: wrap; gap: 2px 20px; margin: 0; padding: 16px 24px 0 20px; font: 600 13px/1.5 var(--sans); }
+  .key span::before { content: ''; display: inline-block; width: 18px; margin-right: 7px; vertical-align: middle; border-top: 2.5px solid; }
+  .right { color: var(--accent); }
+  .wrong { color: var(--c-ochre); }
+  .usual { color: var(--ink-3); font-weight: 400; }
+</style>
+
+<script>
+  const N = 32, Y = 6;
+  const share = (w: number, k: number) => Array.from({ length: k }, (_, i) => Math.max(w - i, 0) / (N - i)).reduce((a, b) => a * b, 1);
+  const pay = (c: number, k: number) => {
+    const q = share(N - c, k);
+    if (q === 0 || q === 1) return [0, 0];
+    const right = Math.sqrt(q / (1 - q));
+    return [right, (-right * c) / (N - c)];
+  };
+  for (const box of document.querySelectorAll<HTMLElement>('.payments')) {
+    const input = box.querySelector('input')!, out = box.querySelector('output')!, plot = box.querySelector<HTMLElement>('.plot')!;
+    const paths = box.querySelectorAll('path');
+    input.addEventListener('input', () => {
+      const k = Number(input.value);
+      const data = JSON.parse(plot.dataset.plot!);
+      [0, 1].forEach((i) => {
+        const pts = Array.from({ length: N - 1 }, (_, j) => [j + 1, Number(pay(j + 1, k)[i].toFixed(4))]);
+        data.series[2 + i].data = pts;
+        paths[2 + i].setAttribute('d', pts.map(([c, v], j) => `${j ? 'L' : 'M'}${(((c - 1) / 30) * 1000).toFixed(1)} ${(500 - (v / Y) * 500).toFixed(1)}`).join(''));
+      });
+      plot.dataset.plot = JSON.stringify(data);
+      out.textContent = `k = ${k}`;
+    });
+  }
+</script>
