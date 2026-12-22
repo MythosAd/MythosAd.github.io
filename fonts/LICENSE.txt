@@ -1,0 +1,11 @@
+The fonts in this folder are licensed under the SIL Open Font License, Version 1.1
+(https://openfontlicense.org). They have been subset and converted to WOFF2.
+
+Schibsted Grotesk   Copyright 2023 The Schibsted-Grotesk Project Authors
+                    https://github.com/schibsted/schibsted-grotesk
+Source Serif 4      Copyright 2014-2023 Adobe
+                    https://github.com/adobe-fonts/source-serif
+JetBrains Mono      Copyright 2020 The JetBrains Mono Project Authors
+                    https://github.com/JetBrains/JetBrainsMono
+Noto Serif CJK SC   Copyright 2017-2022 Adobe (song-*.woff2)
+                    https://github.com/notofonts/noto-cjk

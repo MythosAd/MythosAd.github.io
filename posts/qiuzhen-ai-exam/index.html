@@ -1,0 +1,72 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>清华求真书院博资考题（节选）</title><meta name="description" content="求真书院 2025 年秋季人工智能资格考试的机器学习理论热身题：泛化、VC 维、Rademacher 复杂度与 PAC 学习。"><link rel="canonical" href="https://mythosad.github.io/posts/qiuzhen-ai-exam/"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="alternate" type="application/rss+xml" title="Chengcao Yang" href="/rss.xml"><link rel="preload" href="/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin><meta name="theme-color" content="#faf9f5"><meta property="og:site_name" content="Chengcao Yang"><meta property="og:type" content="article"><meta property="og:title" content="清华求真书院博资考题（节选）"><meta property="og:description" content="求真书院 2025 年秋季人工智能资格考试的机器学习理论热身题：泛化、VC 维、Rademacher 复杂度与 PAC 学习。"><meta property="og:url" content="https://mythosad.github.io/posts/qiuzhen-ai-exam/"><meta property="og:image" content="https://mythosad.github.io/_astro/cover.AumYtsN9_1vPU03.png"><meta name="twitter:card" content="summary_large_image"><meta property="article:published_time" content="2025-09-04T00:00:00.000Z"><meta name="citation_title" content="清华求真书院博资考题（节选）"><meta name="citation_author" content="杨诚操"><meta name="citation_publication_date" content="2025/09/04"> <link rel="preload" href="/fonts/source-serif-4.woff2" as="font" type="font/woff2" crossorigin> <link rel="stylesheet" href="/_astro/song.yXZmFha1.css"><link rel="stylesheet" href="/_astro/_slug_.BeSlcDTa.css"><link rel="stylesheet" href="/_astro/Base.CIFLcteB.css"></head> <body> <a class="skip" href="#main">Skip to content</a> <header class="site-head page" lang="en"> <a class="brand" href="/"><b>Chengcao Yang</b><span>Research notes</span></a> <nav aria-label="Site"> <a href="/#articles">Articles</a><a href="/about/">About</a><a href="https://github.com/MythosAd">GitHub</a> </nav> </header> <main id="main">  <div class="page"> <header class="title"> <h1 lang="zh"><strong>清华求真书院博资考题（节选）</strong></h1>  </header> <div class="report"> <script type="module">var e=document.querySelector(`.toc`);if(e){let t=e.querySelector(`.toc-bar`),n=e.querySelector(`.toc-list`),r=[...n.querySelectorAll(`a`)],i=r.map(e=>document.getElementById(decodeURIComponent(e.hash.slice(1)))),a=t.querySelector(`.n`),o=t.querySelector(`.label`),s=o.innerHTML,c=-2,l=()=>{let e=0,t=i.length;for(;e<t;){let n=e+t>>1;i[n].getBoundingClientRect().top<130?e=n+1:t=n}let l=e-1;if(l===c)return;r[c]?.removeAttribute(`aria-current`),n.querySelectorAll(`.open`).forEach(e=>e.classList.remove(`open`)),c=l;let u=r[l];if(a.textContent=u?.querySelector(`.n`).textContent??``,o.innerHTML=u?u.lastElementChild.innerHTML:s,!u)return;u.setAttribute(`aria-current`,`true`);for(let e=u.closest(`li`);e;e=e.parentElement.closest(`li`))e.classList.add(`open`);let d=u.offsetTop-n.offsetTop;(d<n.scrollTop+40||d>n.scrollTop+n.clientHeight-90)&&(n.scrollTop=d-n.clientHeight/3)},u=!1,d=()=>{u||(u=!0,requestAnimationFrame(()=>{u=!1,l()}))};addEventListener(`scroll`,d,{passive:!0}),addEventListener(`resize`,d),l();let f=e=>t.setAttribute(`aria-expanded`,String(e));t.addEventListener(`click`,()=>f(t.getAttribute(`aria-expanded`)!==`true`)),n.addEventListener(`click`,e=>e.target.closest(`a`)&&f(!1)),document.addEventListener(`click`,t=>!e.contains(t.target)&&f(!1)),document.addEventListener(`keydown`,e=>{e.key===`Escape`&&t.getAttribute(`aria-expanded`)===`true`&&(f(!1),t.focus())})}</script> <figure class="cover"> <div class="plate" style="view-transition-name: cover-qiuzhen-ai-exam">  <img src="/_astro/cover.AumYtsN9_Z2g8SMq.webp" srcset="/_astro/cover.AumYtsN9_1R54aW.webp 680w, /_astro/cover.AumYtsN9_1Dnx6Q.webp 1020w, /_astro/cover.AumYtsN9_2jko9X.webp 1360w" alt="平面上的半空间可以打散三个点：八种标记方式都能用一条直线分开。" sizes="(max-width: 720px) 94vw, 680px" loading="eager" fetchpriority="high" decoding="async" width="1600" height="1000"> </div> <figcaption>平面上的半空间可以打散三个点：八种标记方式都能用一条直线分开。</figcaption> </figure> <dl class="meta"> <div><dt>发布</dt><dd><time datetime="2025-09-04">2025年9月4日</time></dd></div> <div><dt>作者</dt><dd>杨诚操</dd></div> <div><dt>主题</dt><dd><a href="/?topic=theory#articles">Theory</a></dd></div>   </dl> <article class="prose" lang="zh-CN">  <blockquote>
+<p>这里只收录 A 部分的 8 道热身题，抄录时缺失的内容标为 [missing]。考试范围见求真书院公布的<a href="https://qzc.tsinghua.edu.cn/__local/C/DE/B9/9EF99E74203F5C1E4B4A591DD4D_8424D1A5_1E832.pdf">人工智能方向大纲</a>。</p>
+</blockquote>
+<p>QIUZHEN QUALIFY EXAM FOR ARTIFICIAL INTELLIGENCE</p>
+<p>FALL 2025 Instructions</p>
+<p>This exam consists of four sections, each with a total of 33 points. You are
+required to choose three out of the four sections and answer the questions
+in the selected sections. You will earn an additional point for writing your
+name and student ID number on your answer sheet. The maximum possible
+score you can achieve is 100.</p>
+<p>Please clearly indicate your section choices at the very beginning of your
+answer sheet. If you answer questions in more than three sections, only the
+first three sections will be graded.</p>
+<h2 id="a-machine-learning-theory">A. Machine Learning Theory</h2>
+<h3 id="part-i-warm-up-questions-5-pts--1-bonus-pts">Part I: Warm-Up Questions [5 pts. + 1 bonus pts.]</h3>
+<p>This section contains multiple-choice questions. Please select only one answer for each question. No justification is required.</p>
+<ol>
+<li>[0.5 pts.] Which of the following best describes the bias-variance tradeoff?</li>
+</ol>
+<p>(a) Increasing model bias reduces variance but increases approximation error<br>
+(b) Increasing model bias reduces both bias and variance<br>
+(c) Variance is always independent of bias<br>
+(d) The tradeoff only applies to neural networks</p>
+<ol start="2">
+<li>[0.5 pts.] Why does the No Free Lunch theorem matter in machine learning?</li>
+</ol>
+<p>(a) Every algorithm performs optimally on all data sets<br>
+(b) All learning tasks require exponential time<br>
+(c) There is no universally superior learning algorithm across all tasks<br>
+(d) Only smooth loss functions can be optimised</p>
+<ol start="3">
+<li>[0.5 pts.] Which of the following is true about Rademacher complexity?</li>
+</ol>
+<p>(a) It measures how well a hypothesis class fits random labels<br>
+(b) It always equals the VC dimension<br>
+(c) It decreases with model complexity<br>
+(d) It is independent of sample size</p>
+<ol start="4">
+<li>[0.5 pts.] In Empirical Risk Minimisation (ERM), what is being minimised?</li>
+</ol>
+<p>(a) The true risk on unseen data<br>
+(b) The average loss on the training sample<br>
+(c) [missing]<br>
+(d) The variance of the hypothesis</p>
+<ol start="5">
+<li>[1 pts.] Which statement is true about the VC dimension?</li>
+</ol>
+<p>(a) A class with infinite VC dimension can never be PAC learnable<br>
+(b) The VC dimension of halfspaces in <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><msup><mi mathvariant="double-struck">R</mi><mi>d</mi></msup></mrow><annotation encoding="application/x-tex">\mathbb{R}^d</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.8491em;"></span><span class="mord"><span class="mord mathbb">R</span><span class="msupsub"><span class="vlist-t"><span class="vlist-r"><span class="vlist" style="height:0.8491em;"><span style="top:-3.063em;margin-right:0.05em;"><span class="pstrut" style="height:2.7em;"></span><span class="sizing reset-size6 size3 mtight"><span class="mord mathnormal mtight">d</span></span></span></span></span></span></span></span></span></span></span> is exactly <span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>d</mi><mo>+</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">d + 1</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="strut" style="height:0.7778em;vertical-align:-0.0833em;"></span><span class="mord mathnormal">d</span><span class="mspace" style="margin-right:0.2222em;"></span><span class="mbin">+</span><span class="mspace" style="margin-right:0.2222em;"></span></span><span class="base"><span class="strut" style="height:0.6444em;"></span><span class="mord">1</span></span></span></span><br>
+(c) VC dimension always equals the number of parameters of the hypothesis class<br>
+(d) Finite VC dimension implies zero generalisation error</p>
+<ol start="6">
+<li>[1 pts.] In the agnostic PAC learning model, what changes compared to the realisable PAC model?</li>
+</ol>
+<p>(a) The learner must always find a hypothesis with zero training error<br>
+(b) The hypothesis class must contain the true labelling function<br>
+(c) The goal is to compete with the best hypothesis in the class, even if labels are noisy<br>
+(d) The sample complexity becomes independent of [missing]</p>
+<ol start="7">
+<li>[1 pts.] In stochastic gradient descent (SGD), why does using a decreasing learning rate help?</li>
+</ol>
+<p>(a) It avoids overfitting completely<br>
+(b) It ensures convergence under certain convexity assumptions<br>
+(c) It increases variance in gradient estimates<br>
+(d) It eliminates the need for backpropagation</p>
+<ol start="8">
+<li>[Optional: 1-Points Bonus!] What does Sauer’s Lemma imply about a hypothesis class H with VC-dimension d?</li>
+</ol>
+<p>(a) H can shatter any set of size larger than d<br>
+(b) The growth function H(m) is bounded polynomially in m once m > d<br>
+(c) The empirical risk minimiser achieves zero risk for m [missing] d<br>
+(d) The sample complexity is independent of d</p>  </article> </div> <section class="related"> <h2>同主题文章</h2> <div class="cards"><article class="card" data-id="mup" data-topic="theory" data-lang="zh"> <div class="plate" style="view-transition-name: cover-mup">  <img src="/_astro/cover.VMkCEGyD_1owTSW.webp" srcset="/_astro/cover.VMkCEGyD_IGlE6.webp 420w, /_astro/cover.VMkCEGyD_Z22Cg2o.webp 640w, /_astro/cover.VMkCEGyD_Z1IRgE.webp 860w" alt sizes="(max-width: 620px) 92vw, (max-width: 960px) 46vw, 400px" loading="lazy" decoding="async" width="1600" height="1000"> </div> <p class="facts"> <span>Theory</span><time datetime="2025-08-25">Aug 25, 2025</time> <span lang="zh">中文</span>  </p> <h3 lang="zh"><a href="/posts/mup/">µP，Maximal Update Parametrization介绍</a></h3> <p class="desc" lang="zh">小模型上调好的超参数怎样迁移到大模型：从前向、反向和更新量的尺度出发，推导 SGD、Adam、Muon 的初始化与学习率缩放。</p> </article><article class="card" data-id="transformer-tc0" data-topic="theory" data-lang="zh"> <div class="plate" style="view-transition-name: cover-transformer-tc0">  <img src="/_astro/cover.BWZ6Io0f_IU2ef.webp" srcset="/_astro/cover.BWZ6Io0f_1Qqa6L.webp 420w, /_astro/cover.BWZ6Io0f_ZTSrzI.webp 640w, /_astro/cover.BWZ6Io0f_15YVb1.webp 860w" alt sizes="(max-width: 620px) 92vw, (max-width: 960px) 46vw, 400px" loading="lazy" decoding="async" width="1600" height="1000"> </div> <p class="facts"> <span>Theory</span><time datetime="2025-08-17">Aug 17, 2025</time> <span lang="zh">中文</span>  </p> <h3 lang="zh"><a href="/posts/transformer-tc0/">Transformer计算能力等价于TC⁰</a></h3> <p class="desc" lang="zh">为什么标准自注意力可以用常数深度的阈值电路模拟，softmax 这一步怎样处理，以及这给 Transformer 的能力划下什么边界。</p> </article></div> </section> </div> </main> <footer class="site-foot" lang="en"> <div class="page"> <div> <b>Chengcao Yang</b> <p>Research notes</p> </div> <ul> <li><a href="/#articles">Articles</a></li> <li><a href="/about/">About</a></li> <li><a href="/rss.xml">RSS</a></li> <li><a href="https://github.com/MythosAd">GitHub</a></li> </ul> </div> </footer> </body> </html><script type="module">var e=document.querySelectorAll(`.prose .katex-display, .prose .table`),t=()=>e.forEach(e=>e.scrollWidth>e.clientWidth+1?e.tabIndex=0:e.removeAttribute(`tabindex`));addEventListener(`load`,t),addEventListener(`resize`,t);</script>

@@ -1,0 +1,105 @@
+<!DOCTYPE html><html lang="zh-CN"> <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>The Path Not Taken: RLVR Provably Learns Off the Principals</title><meta name="description" content="RLVR 的参数更新为什么又少又集中？用“三门理论”解释：KL 限制步长，模型几何引导方向，低精度浮点数过滤掉微小更新。"><link rel="canonical" href="https://mythosad.github.io/posts/rlvr-off-the-principals/"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="alternate" type="application/rss+xml" title="Chengcao Yang" href="/rss.xml"><link rel="preload" href="/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin><meta name="theme-color" content="#faf9f5"><meta property="og:site_name" content="Chengcao Yang"><meta property="og:type" content="article"><meta property="og:title" content="The Path Not Taken: RLVR Provably Learns Off the Principals"><meta property="og:description" content="RLVR 的参数更新为什么又少又集中？用“三门理论”解释：KL 限制步长，模型几何引导方向，低精度浮点数过滤掉微小更新。"><meta property="og:url" content="https://mythosad.github.io/posts/rlvr-off-the-principals/"><meta property="og:image" content="https://mythosad.github.io/_astro/cover.Cf7OP_V3_Z1d9CUy.png"><meta name="twitter:card" content="summary_large_image"><meta property="article:published_time" content="2025-11-13T00:00:00.000Z"><meta name="citation_title" content="The Path Not Taken: RLVR Provably Learns Off the Principals"><meta name="citation_author" content="杨诚操"><meta name="citation_publication_date" content="2025/11/13"> <link rel="preload" href="/fonts/source-serif-4.woff2" as="font" type="font/woff2" crossorigin> <link rel="stylesheet" href="/_astro/song.yXZmFha1.css"><link rel="stylesheet" href="/_astro/_slug_.BeSlcDTa.css"><link rel="stylesheet" href="/_astro/Base.CIFLcteB.css"></head> <body> <a class="skip" href="#main">Skip to content</a> <header class="site-head page" lang="en"> <a class="brand" href="/"><b>Chengcao Yang</b><span>Research notes</span></a> <nav aria-label="Site"> <a href="/#articles">Articles</a><a href="/about/">About</a><a href="https://github.com/MythosAd">GitHub</a> </nav> </header> <main id="main">  <div class="page"> <header class="title"> <h1 lang="zh"><strong>The Path Not Taken:</strong><span> RLVR Provably Learns Off the Principals</span></h1> <p class="actions"> <a href="https://arxiv.org/abs/2511.08567">阅读原论文</a>  </p> </header> <div class="report"> <nav class="toc" aria-label="目录"> <button class="toc-bar" type="button" aria-expanded="false" aria-controls="toc-list"> <span class="n"></span> <span class="label">目录</span> <svg width="14" height="9" viewBox="0 0 14 9" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M1 1.2 7 7.4l6-6.2"></path></svg> </button> <ol class="toc-list" id="toc-list"> <li> <a href="#大模型强化学习的几何优化偏置"><span class="n"></span><span>大模型强化学习的几何优化偏置</span></a>  </li><li> <a href="#文章核心解读"><span class="n"></span><span>文章核心解读</span></a>  </li><li> <a href="#分段解读"><span class="n"></span><span>分段解读</span></a> <ol><li><a href="#1-揭示问题从稀疏表象到优化偏置本质"><span class="n">1</span><span>揭示问题：从“稀疏”表象到“优化偏置”本质</span></a></li><li><a href="#2-核心理论三门理论"><span class="n">2</span><span>核心理论：“三门理论”</span></a></li><li><a href="#3-实验验证"><span class="n">3</span><span>实验验证</span></a></li><li><a href="#4-实践启示与警告"><span class="n">4</span><span>实践启示与警告</span></a></li></ol> </li><li> <a href="#问题解答模型谱结构-model-spectral-structure-是什么"><span class="n"></span><span>问题解答：模型谱结构 (Model Spectral Structure) 是什么？</span></a>  </li> </ol> </nav><script type="module">var e=document.querySelector(`.toc`);if(e){let t=e.querySelector(`.toc-bar`),n=e.querySelector(`.toc-list`),r=[...n.querySelectorAll(`a`)],i=r.map(e=>document.getElementById(decodeURIComponent(e.hash.slice(1)))),a=t.querySelector(`.n`),o=t.querySelector(`.label`),s=o.innerHTML,c=-2,l=()=>{let e=0,t=i.length;for(;e<t;){let n=e+t>>1;i[n].getBoundingClientRect().top<130?e=n+1:t=n}let l=e-1;if(l===c)return;r[c]?.removeAttribute(`aria-current`),n.querySelectorAll(`.open`).forEach(e=>e.classList.remove(`open`)),c=l;let u=r[l];if(a.textContent=u?.querySelector(`.n`).textContent??``,o.innerHTML=u?u.lastElementChild.innerHTML:s,!u)return;u.setAttribute(`aria-current`,`true`);for(let e=u.closest(`li`);e;e=e.parentElement.closest(`li`))e.classList.add(`open`);let d=u.offsetTop-n.offsetTop;(d<n.scrollTop+40||d>n.scrollTop+n.clientHeight-90)&&(n.scrollTop=d-n.clientHeight/3)},u=!1,d=()=>{u||(u=!0,requestAnimationFrame(()=>{u=!1,l()}))};addEventListener(`scroll`,d,{passive:!0}),addEventListener(`resize`,d),l();let f=e=>t.setAttribute(`aria-expanded`,String(e));t.addEventListener(`click`,()=>f(t.getAttribute(`aria-expanded`)!==`true`)),n.addEventListener(`click`,e=>e.target.closest(`a`)&&f(!1)),document.addEventListener(`click`,t=>!e.contains(t.target)&&f(!1)),document.addEventListener(`keydown`,e=>{e.key===`Escape`&&t.getAttribute(`aria-expanded`)===`true`&&(f(!1),t.focus())})}</script> <figure class="cover"> <div class="plate" style="view-transition-name: cover-rlvr-off-the-principals">  <img src="/_astro/cover.Cf7OP_V3_52G5T.webp" srcset="/_astro/cover.Cf7OP_V3_iCTBU.webp 680w, /_astro/cover.Cf7OP_V3_Z15C0NK.webp 1020w, /_astro/cover.Cf7OP_V3_ZpF9KD.webp 1360w" alt="把曲率画成地形（示意）：实线是代价最小的路线，虚线是直线路径。" sizes="(max-width: 720px) 94vw, 680px" loading="eager" fetchpriority="high" decoding="async" width="1600" height="1000"> </div> <figcaption>把曲率画成地形（示意）：实线是代价最小的路线，虚线是直线路径。</figcaption> </figure> <dl class="meta"> <div><dt>发布</dt><dd><time datetime="2025-11-13">2025年11月13日</time></dd></div> <div><dt>作者</dt><dd>杨诚操</dd></div> <div><dt>主题</dt><dd><a href="/?topic=reinforcement-learning#articles">Reinforcement learning</a></dd></div> <div><dt>论文</dt><dd><a href="https://arxiv.org/abs/2511.08567">arXiv 2511.08567</a></dd></div>  </dl> <article class="prose" lang="zh-CN">  <h2 id="大模型强化学习的几何优化偏置">大模型强化学习的几何优化偏置</h2>
+<h2 id="文章核心解读">文章核心解读</h2>
+<p><a href="https://arxiv.org/pdf/2511.08567">https://arxiv.org/pdf/2511.08567</a></p>
+<ul>
+<li><strong>问题：</strong> 为什么 RLVR 这种计算成本极高、效果又好的训练方法，最终只对模型参数做了微乎其微的、稀疏的修改？</li>
+<li><strong>错误线索：</strong> 以为“稀疏性”本身是原因或目标。</li>
+<li><strong>真相：</strong> 稀疏性只是一个表象。其背后隐藏着一个由<strong>预训练模型自身结构决定的“优化偏置”</strong>。</li>
+<li><strong>理论解释：</strong> 作者提出了“三门理论”来解释这个偏置是如何产生的。</li>
+<li><strong>启示：</strong> 既然 RL 和 SFT 的优化路径（作案手法）完全不同，那么为 SFT 设计的工具（如某些 PEFT 方法）不应该直接用于 RL，否则会适得其反。</li>
+</ul>
+<hr>
+<h2 id="分段解读">分段解读</h2>
+<h3 id="1-揭示问题从稀疏表象到优化偏置本质"><span class="secnum">1</span>揭示问题：从“稀疏”表象到“优化偏置”本质</h3>
+<p>这部分首先澄清了事实，然后提出了更深层次的发现。</p>
+<ul>
+<li><strong>事实澄清：</strong> 作者先指出，之前大家观察到的“稀疏性”可能因为测量方法不准（忽略了 bfloat16 低精度浮点数的特性）。他们用一个更精确的动态阈值重新测量，<strong>确认了 RLVR 的参数更新确实比 SFT 稀疏得多</strong>，但数值没以前报告的那么极端。</li>
+<li><strong>核心发现：</strong> 最关键的发现是，这些稀疏的更新<strong>并非随机发生</strong>。通过对比不同数据集、不同 RL 算法训练的同一个模型，作者发现参数更新总是发生在<strong>相似的位置</strong>（Jaccard 相似度很高）。这说明，优化的路径似乎是被预训练模型“内定”好的，这就是所谓的<strong>“模型条件优化偏置”</strong>。</li>
+</ul>
+<blockquote>
+<p><strong>一句话总结：</strong> RLVR 的参数更新不仅少，而且非常有规律，总是倾向于修改同一批参数，这个规律是由模型本身决定的。</p>
+</blockquote>
+<h3 id="2-核心理论三门理论"><span class="secnum">2</span>核心理论：“三门理论”</h3>
+<p>为了解释这个“优化偏置”从何而来，作者提出了一个三步走的模型，像是一个过滤器：</p>
+<ol>
+<li>
+<p><strong>第一道门：KL 散度 (范围门)</strong></p>
+<ul>
+<li><strong>作用：</strong> 约束。</li>
+<li><strong>解释：</strong> RLVR 是在线策略（on-policy）学习，不能让新模型和旧模型差别太大，否则训练会不稳定。KL 散度就像一个“缰绳”，确保每一步更新都不能迈得太大，只能在当前位置附近小范围探索。</li>
+<li><strong>结果：</strong> 参数更新的<strong>幅度</strong>很小。但这只解释了“为什么变化小”，没解释“变化发生在哪里”。</li>
+</ul>
+</li>
+<li>
+<p><strong>第二道门：模型几何 (路径选择门 - 理论核心)</strong></p>
+<ul>
+<li><strong>作用：</strong> 引导。</li>
+<li><strong>解释：</strong> 预训练好的模型，其参数空间不是一片平地，而是有“山峰”有“平原”的复杂地形。
+<ul>
+<li><strong>高曲率区域（山峰）：</strong> 代表模型学到的核心、稳定知识。稍微改动这里，模型行为就会剧变（就像在山脊上走，一步踏错就掉下悬崖）。作者认为<strong>“主权重”</strong>（Principal Weights）就处于这些区域。</li>
+<li><strong>低曲率区域（平原）：</strong> 代表模型的冗余空间，修改这里的参数对模型核心功能影响不大，提供了安全的调整空间。</li>
+</ul>
+</li>
+<li><strong>核心假设：</strong> 在 KL 散度的“小范围”约束下，RL 更新会<strong>主动规避</strong>那些陡峭的“高曲率山峰”，而被<strong>引导</strong>到平坦的“低曲率平原”上。这样做最安全、最高效。</li>
+</ul>
+</li>
+<li>
+<p><strong>第三道门：浮点数精度 (显现门)</strong></p>
+<ul>
+<li><strong>作用：</strong> 过滤。</li>
+<li><strong>解释：</strong> 经过第二道门的引导，优化器其实想对所有参数都做更新。但在“平原”区域，更新幅度较大，超过了 bfloat16 的精度阈值，所以被记录下来。而在“山峰”区域，模型只敢做极其微小的调整（sub-ULP），这些微小变化因为精度不够，在存储时被直接“四舍五入”掉了，看起来就像没变一样。</li>
+<li><strong>结论：</strong> 我们看到的“稀疏性”，是<strong>优化偏置</strong>（第二道门）和<strong>有限精度</strong>（第三道门）共同作用的结果。精度是放大器，而非根本原因。</li>
+</ul>
+</li>
+</ol>
+<blockquote>
+<p><strong>一句话总结：</strong> RL 更新先被 KL 散度限制了步子大小，然后被模型自身的几何结构引导到“安全”的路径上，最后因为精度问题，只有在“安全”路径上的更新才被实际记录下来，从而表现出稀疏性。</p>
+</blockquote>
+<h3 id="3-实验验证"><span class="secnum">3</span>实验验证</h3>
+<p>作者通过一系列巧妙的实验来证明“三门理论”，特别是第二道门“模型几何”的正确性。</p>
+<ul>
+<li><strong>谱几何分析：</strong> 证明 RLVR 倾向于<strong>保持模型的谱结构稳定</strong>（在平原上走），而 SFT 则会剧烈改变它（推倒山峰）。</li>
+<li><strong>更新位置分析：</strong> 证明 RLVR 的更新位置与<strong>“主权重”（高曲率山峰）的重合度显著低于随机</strong>，而 SFT 恰恰相反。这直接说明 RL 在“躲着”重要参数走。</li>
+<li><strong>因果干预实验：</strong> 通过随机旋转打乱模型某几层的几何结构（相当于把地形图打乱），发现这些层的更新模式就从有规律变成了随机。这<strong>证明了模型几何结构是导致优化偏置的直接原因</strong>。</li>
+</ul>
+<h3 id="4-实践启示与警告"><span class="secnum">4</span>实践启示与警告</h3>
+<p>这部分是论文最有价值的地方，它告诉我们这个理论发现如何指导实践。</p>
+<ul>
+<li><strong>核心论点：</strong> SFT 和 RL 的优化路径在根本上是<strong>背道而驰</strong>的。SFT 倾向于修改“主权重”，而 RLVR 倾向于规避它们。</li>
+<li><strong>案例一（稀疏微调）：</strong> 实验表明，如果强制 RL 只更新“主权重”，学习效率会极低。反之，如果只更新 RL 偏好的“非主、低幅值”权重（安全区域），效果几乎和全参数微调一样好。这为设计高效的 RL 稀疏微调提供了思路。</li>
+<li><strong>案例二（LoRA vs PiSSA）：</strong>
+<ul>
+<li><strong>LoRA</strong> 在 RL 中效果好，是因为它的低秩更新天然地契合了 RL 在“低曲率平原”上进行微调的特性。</li>
+<li><strong>PiSSA</strong> 是为 SFT 设计的，旨在更精确地对齐和修改“主权重”。把它用在 RL 上，相当于<strong>强迫 RL 去爬它正在极力规避的“山峰”</strong>。结果是，PiSSA 在 RL 中不仅没有优势，反而更容易在学习率较高时崩溃。</li>
+</ul>
+</li>
+</ul>
+<blockquote>
+<p><strong>最终警告：</strong> 不要想当然地把 SFT 领域的“最佳实践”（Best Practices）和参数高效微调方法（PEFT）直接搬到 RL 领域。为 RL 设计 PEFT 必须考虑其独特的、由模型几何驱动的优化动态。</p>
+</blockquote>
+<h2 id="问题解答模型谱结构-model-spectral-structure-是什么">问题解答：模型谱结构 (Model Spectral Structure) 是什么？</h2>
+<p>这是一个线性代数的概念，但在大模型背景下，我们可以用一个更直观的方式来理解它。</p>
+<p><strong>1. 简单类比：</strong></p>
+<p>想象一个复杂的建筑结构，比如一座大厦。</p>
+<ul>
+<li><strong>承重墙和主梁：</strong> 这些是建筑的核心骨架，决定了建筑的稳定性和基本形态。动了它们，大厦可能就塌了。</li>
+<li><strong>非承重墙、门窗、装修：</strong> 这些是次要结构，可以在不影响主体安全的情况下进行修改、移动或替换。</li>
+</ul>
+<p><strong>“模型谱结构”就类似于这座大厦的“核心骨架蓝图”。</strong></p>
+<p><strong>2. 技术解释：</strong></p>
+<ul>
+<li><strong>模型由权重矩阵构成：</strong> 大语言模型内部有大量的权重矩阵（Weight Matrix），每个矩阵都负责一种线性变换。</li>
+<li><strong>矩阵的谱（Spectrum）：</strong> 在线性代数中，一个矩阵的“谱”通常指它的<strong>奇异值（Singular Values）</strong>和<strong>奇异向量（Singular Vectors）</strong>的集合。（通过奇异值分解 SVD 得到）。
+<ul>
+<li><strong>奇异值 (Singular Values)：</strong> 可以理解为每个变换方向的“重要性”或“强度”。大的奇异值对应着上面比喻中的“主梁”，是矩阵变换中最主要、最强的部分。</li>
+<li><strong>奇异向量 (Singular Vectors)：</strong> 定义了这些变换的“方向”。它们是“主梁”的朝向。</li>
+</ul>
+</li>
+<li><strong>模型谱结构：</strong> 就是模型中所有（或关键）权重矩阵的奇异值和奇异向量共同构成的结构。它揭示了模型内部计算的<strong>主次关系和核心功能方向</strong>。一个训练好的模型，其谱结构包含了它从海量数据中学到的核心知识模式。</li>
+</ul>
+<p><strong>3. 在这篇文章中的意义：</strong></p>
+<ul>
+<li><strong>保持谱结构（RLVR）：</strong> RLVR 的更新非常保守，它<strong>不怎么改变大的奇异值和它们对应的方向</strong>。就像装修队只在非承重墙上刷漆、换窗户，但绝不动承重墙。这保证了模型的核心知识和稳定性不被破坏。</li>
+<li><strong>扭曲谱结构（SFT）：</strong> SFT 为了拟合特定的“指令-回答”数据，会更激进地改变模型。它<strong>会显著改变奇异值和奇异向量</strong>。就像为了改建，不惜敲掉承重墙，重塑建筑结构。这虽然能实现新功能，但也可能损害模型的泛化能力和原始知识。</li>
+</ul>
+<p><strong>总结一下：</strong> <strong>模型谱结构是描述模型内部权重矩阵核心功能强度与方向的数学蓝图。这篇文章的核心发现之一就是，RLVR 倾向于尊重和保持这个蓝图，而 SFT 则会大刀阔斧地修改它。</strong></p>  </article> </div> <section class="related"> <h2>同主题文章</h2> <div class="cards"><article class="card" data-id="llm-rl-algorithms" data-topic="reinforcement-learning" data-lang="zh"> <div class="plate" style="view-transition-name: cover-llm-rl-algorithms">  <img src="/_astro/cover.Brr0lkyg_1hp64U.webp" srcset="/_astro/cover.Brr0lkyg_22vsdY.webp 420w, /_astro/cover.Brr0lkyg_ZIN9sv.webp 640w, /_astro/cover.Brr0lkyg_1h5eie.webp 860w" alt sizes="(max-width: 620px) 92vw, (max-width: 960px) 46vw, 400px" loading="lazy" decoding="async" width="1600" height="1000"> </div> <p class="facts"> <span>Reinforcement learning</span><time datetime="2025-08-27">Aug 27, 2025</time> <span lang="zh">中文</span>  </p> <h3 lang="zh"><a href="/posts/llm-rl-algorithms/">LLM强化学习算法思考</a></h3> <p class="desc" lang="zh">预训练、SFT 和强化学习微调的目标函数有什么不同，熵怎样解释它们的行为，以及两个改进猜想：非对称 KL 约束和信息瓶颈思维链。</p> </article><article class="card" data-id="implicit-reward" data-topic="reinforcement-learning" data-lang="zh"> <div class="plate" style="view-transition-name: cover-implicit-reward">  <img src="/_astro/cover.Bn9NnEpd_60czP.webp" srcset="/_astro/cover.Bn9NnEpd_1l9pkl.webp 420w, /_astro/cover.Bn9NnEpd_Z1qacm9.webp 640w, /_astro/cover.Bn9NnEpd_zIboA.webp 860w" alt sizes="(max-width: 620px) 92vw, (max-width: 960px) 46vw, 400px" loading="lazy" decoding="async" width="1600" height="1000"> </div> <p class="facts"> <span>Reinforcement learning</span><time datetime="2025-08-20">Aug 20, 2025</time> <span lang="zh">中文</span>  </p> <h3 lang="zh"><a href="/posts/implicit-reward/">从 Pass@k 到隐式奖励：直接设计优势曲线</a></h3> <p class="desc" lang="zh">Pass@k 的优势曲线是否对称、无偏，方差有多大？再讨论怎样直接设计优势曲线，例如用 Beta 分布控制峰值位置。</p> </article><article class="card" data-id="pass-at-k-reward" data-topic="reinforcement-learning" data-lang="zh"> <div class="plate" style="view-transition-name: cover-pass-at-k-reward">  <img src="/_astro/cover.BBdboPlY_Z2fiJFn.webp" srcset="/_astro/cover.BBdboPlY_Z1vzeOQ.webp 420w, /_astro/cover.BBdboPlY_MihhA.webp 640w, /_astro/cover.BBdboPlY_Z2h0sKB.webp 860w" alt sizes="(max-width: 620px) 92vw, (max-width: 960px) 46vw, 400px" loading="lazy" decoding="async" width="1600" height="1000"> </div> <p class="facts"> <span>Reinforcement learning</span><time datetime="2025-08-20">Aug 20, 2025</time> <span lang="zh">中文</span>  </p> <h3 lang="zh"><a href="/posts/pass-at-k-reward/">Pass@k 奖励：从 Bootstrap 采样到解析解</a></h3> <p class="desc" lang="zh">把 Pass@k 训练里的 Bootstrap 采样换成解析解：给定一组答案的正确率，直接算出每个正确和错误答案的期望优势。</p> </article></div> </section> </div> </main> <footer class="site-foot" lang="en"> <div class="page"> <div> <b>Chengcao Yang</b> <p>Research notes</p> </div> <ul> <li><a href="/#articles">Articles</a></li> <li><a href="/about/">About</a></li> <li><a href="/rss.xml">RSS</a></li> <li><a href="https://github.com/MythosAd">GitHub</a></li> </ul> </div> </footer> </body> </html><script type="module">var e=document.querySelectorAll(`.prose .katex-display, .prose .table`),t=()=>e.forEach(e=>e.scrollWidth>e.clientWidth+1?e.tabIndex=0:e.removeAttribute(`tabindex`));addEventListener(`load`,t),addEventListener(`resize`,t);</script>
