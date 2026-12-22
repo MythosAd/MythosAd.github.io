@@ -222,31 +222,27 @@ def unified():
     p.save('unified-rl-alignment')
 
 def compute_multipliers():
-    """Power-law loss curves L(C) = E + A(MC)^(-alpha) in log-compute space for M = 1x, 2x, 4x, 8x."""
-    p = Plate(C['night']); x = np.linspace(0, 10, 500); a = .22; E = .58; A = 1.20
-    x0, x1, y_top, y_bot = 120, W-120, 105, 855
-    sx = lambda u: x0 + u/10*(x1-x0); sy = lambda L: y_bot - (L-E)/1.22*(y_bot-y_top)
-    # Faint octave guides and entropy floor
-    for u in range(11): p.line([(sx(u), 90), (sx(u), y_bot)], c=PAPER, w=1.6, a=.12)
-    p.line([(x0-25, y_bot), (x1+25, y_bot)], c=PAPER, w=2.8, a=.5, dash=[4, 15])
-    # Shifted loss curves for M = 1x, 2x, 4x, 8x (k = 0..3)
-    ks = [0, 1, 2, 3]
-    styles = [(PAPER, 3.4, .45), (PAPER, 4.2, .70), (PAPER, 5.2, .92), (C['marigold'], 7.8, 1.0)]
-    for k, (col, w, al) in zip(ks, styles):
-        L = E + A * (2.0 ** (-a * (x + k)))
-        pts = [(sx(u), sy(v)) for u, v in zip(x, L) if sy(v) >= 65]
-        p.line(pts, c=col, w=w, a=al)
-    # Equal-loss rungs showing three equal 2x horizontal shifts compounding to 8x
-    for idx, u_base in enumerate((3.7, 6.3, 9.1)):
-        Lstar = E + A * (2.0 ** (-a * u_base))
-        ys = sy(Lstar); hero = idx == 1
-        p.line([(sx(u_base - 3), ys), (sx(u_base), ys)], c=C['marigold'] if hero else PAPER, w=4.4 if hero else 2.5, a=.95 if hero else .48, dash=None if hero else [3, 12])
-        for k in ks:
-            u = u_base - k
-            r = (14.5 if k == 3 else 11) if hero else (10.5 if k == 3 else 8)
-            fill = C['marigold'] if k == 3 else (C['night'] if k == 0 else PAPER)
-            stroke = C['night'] if k == 3 else (PAPER if k == 0 else C['night'])
-            p.dot(sx(u), ys, r, fill=fill, c=stroke, w=3.8 if hero else 3)
+    """Loss against log compute. Data and recipes each move the curve left; the dashed curve adds the two
+    moves, the white one is the measured joint move. Shifts: six years at 1.24x, 1.51x and 1.57x a year."""
+    p = Plate(C['sky']); a, E, A = .16, 0, 1.0
+    s_model, s_data, s_joint = (6 * math.log(r) for r in (1.24, 1.51, 1.57)); s_both = s_model + s_data
+    x = np.linspace(-1.2, 12.2, 700); x0, x1, top, bot = 120, W - 120, 120, 820
+    X = lambda u: x0 + (u + 1.2) / 13.4 * (x1 - x0); Y = lambda L: bot - (L - E) / 1.32 * (bot - top)
+    curve = lambda s: [(X(u), Y(E + A * math.exp(-a * (u + s)))) for u in x if Y(E + A * math.exp(-a * (u + s))) >= top - 40]
+    p.line([(x0 - 30, bot), (x1 + 30, bot)], w=3, a=.55, dash=[3, 13])
+    for s in (s_model, s_data): p.line(curve(s), w=2.4, a=.75)
+    p.line(curve(s_both), w=3.2, dash=[14, 12])
+    p.line(curve(0), w=6)
+    p.line(curve(s_joint), c=PAPER, w=8)
+    for L, big in ((.58, False), (.4, True), (.25, False)):
+        xb = -math.log((L - E) / A) / a; y = Y(L)
+        p.line([(X(xb - s_both), y), (X(xb), y)], w=2.6 if big else 1.8, a=1 if big else .6, dash=None if big else [2, 10])
+        if big: p.line([(X(xb - s_joint), y), (X(xb), y)], c=PAPER, w=7)
+        r = 13 if big else 9
+        p.dot(X(xb), y, r + 2, fill=INK)
+        for s in (s_model, s_data): p.dot(X(xb - s), y, r - 3, fill=INK)
+        p.dot(X(xb - s_both), y, r, fill=C['sky'], c=INK, w=3.5)
+        p.dot(X(xb - s_joint), y, r + 1, fill=PAPER, c=INK, w=3.5)
     p.save('compute-multipliers')
 
 ALL = dict(ancora=ancora, react_context=react_context, rlvr=rlvr, gipo=gipo, agent=agent, exam=exam, entropy=entropy, mup=mup, passk=passk, hrm=hrm, beta=beta, delta=delta, tc0=tc0, gfpo=gfpo, unified=unified, compute_multipliers=compute_multipliers)

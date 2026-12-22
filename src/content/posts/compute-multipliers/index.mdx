@@ -1,106 +1,144 @@
 ---
-title: "Compute multipliers: factorizing the pretraining search space"
-description: "Connecting OpenAI's and Anthropic's late-2026 disclosures on pretraining loss curves and compute multipliers, and outlining an empirical study on factorizing pretraining axes across public checkpoints."
+title: "Compute multipliers: a search space that almost factors"
+description: "A compute multiplier says how much less compute a change to pretraining needs for the same result. If the multipliers of separate changes multiply, each part of the recipe can be searched on its own, cheaply. The one public test says they nearly do, and shows by how much they do not."
 date: 2026-12-22
-lang: en
 topic: Theory
 cover: ./cover.png
-coverCaption: "Power-law loss curves L(C) = E + A(MC)^(-α) in log-compute space for M = 1×, 2×, 4×, and 8× (illustration). Three 2× compute multipliers shift the curve left by equal intervals toward the entropy floor E; dots mark equal-loss checkpoints."
-tldr: "Late-2026 essays from OpenAI and Anthropic highlight how algorithmic compute multipliers—improvements that reach the same pretraining loss with fewer FLOPs—now drive much of frontier progress and can be discovered at small scale. This note formalizes the hypothesis that effective compute multipliers approximately factorize across five pretraining axes (data, tokenizer, architecture, optimizer, and scaling), enabling decoupled small-scale search, and outlines an ongoing empirical study mining public checkpoints to test where that factorization holds."
-numbered: true
+coverCaption: "Loss falling with compute, from left to right (illustration). Better data and better model recipes each move the curve to the left. The dashed curve is where both together would land if their multipliers multiplied, the white one where they were measured to land. The shifts are drawn to scale from the yearly rates in the article."
+tldr: "A compute multiplier is the factor by which a change to pretraining cuts the compute needed for the same loss. If the multipliers of separate changes multiply, the recipe can be improved one part at a time, on small models. The one public test finds that they nearly do: better data and better model recipes were worth 1.51× and 1.24× a year apart, a product of 1.87×, and 1.57× together. A multiplier found on a small run also carries over to a large one only if the change moves the loss curve sideways, without touching its floor or its slope."
 bibtex: |
   @misc{yang2026computemultipliers,
-    title  = {Compute Multipliers: Factorizing the Pretraining Search Space},
+    title  = {Compute Multipliers: A Search Space That Almost Factors},
     author = {Yang, Chengcao},
     year   = {2026},
     url    = {https://mythosad.github.io/posts/compute-multipliers/}
   }
 ---
 
-## Three disclosures point to the same quantity
+Between late November and mid-December 2026, three essays from two labs put numbers on how pretraining improves.
 
-Over late 2026, frontier labs published three essays that fit together as a single narrative about how pretraining progress is measured and accelerated:
+Jakub Pachocki, chief scientist at OpenAI, published the loss of OpenAI's base models on a held-out set of the company's own code: about 0.99 for GPT-3.5, 0.91 for GPT-4, and 0.76 for the model that began producing new results in mathematics [@pachocki2026perplexity]. Jared Kaplan replied for Anthropic that loss misses much of what makes a model capable, and that most of the Claude models released this year, including those at the frontier, were trained with less than $10^{26}$ FLOPs [@kaplan2026measuring]. Algorithmic progress, he wrote, has dominated the growth in capabilities.
 
-1. **OpenAI — *Perplexity and Intelligence*** [@pachocki2026perplexity] (November 22, 2026): Chief Scientist Jakub Pachocki disclosed OpenAI's base-model log-perplexity curve on its internal codebase, falling from GPT-3.5 (around 0.99) and GPT-4 (around 0.91) to below 0.8 (around 0.76 on recent frontier checkpoints), with a steeper drop in 2026. Pachocki treats held-out pretraining loss as a proxy for the underlying *intelligence substrate*: as loss approaches the unknown irreducible entropy floor of the data, small numerical decreases in log-perplexity correspond to large qualitative jumps in capability.
-2. **Anthropic — *Measuring model capabilities for pacing the frontier*** [@kaplan2026measuring] (December 4, 2026): Responding to OpenAI, Chief Science Officer Jared Kaplan shared Anthropic's own pretraining loss curve alongside capability trends. While noting that loss alone misses reinforcement-learning gains and can be Goodharted, Kaplan emphasized that algorithmic progress has dominated capability growth—so much so that most frontier Claude models released in 2026 were trained with fewer than $10^{26}$ FLOPs.
-3. **Anthropic — *Expanding our safeguards on AI research*** [@mccandlish2026safeguards] (December 18, 2026): Chief Architect and Responsible Scaling Officer Sam McCandlish announced that starting with its next Opus release, public Claude models will restrict assistance on LLM pretraining research across five explicit areas: **pretraining data, tokenizers, model architectures, optimizers, and scaling**, at all model sizes.
+Two weeks later Sam McCandlish gave that progress a unit. A *compute multiplier* is an improvement that lets a model do the same work with fewer chips. Multipliers compound: three that each halve the compute divide it by eight. And they "can be found in cheap experiments" [@mccandlish2026safeguards]. Starting with its next Opus model, Anthropic will block help with LLM pretraining work in five areas, at all model sizes: data, tokenizers, architectures, optimizers and scaling.
 
-The quantitative thread tying all three posts together is the **compute multiplier**.
+Those five areas are also the natural parts of a pretraining recipe, and they raise a question that none of the essays answers. Multipliers compound over time; do the multipliers of different parts also *multiply*? If they do, each part can be searched on its own, on small models, and the winners combined. With ten candidates for each of the five parts, that is 50 experiments in place of 100,000. If they do not, every part has to be tuned together with every other.
 
-## Compute multipliers compound and transfer from small scale
+## What a multiplier is
 
-Classic scaling studies model pretraining loss primarily as a function of raw training compute $C \approx 6ND$ [@hoffmann2022chinchilla]. In modern frontier training, raw FLOPs no longer tell the full story. Following the effective-compute framework of @ho2024algorithmic and @mccandlish2026safeguards, a **compute multiplier** $M > 1$ is an algorithmic improvement that achieves the same held-out pretraining loss $L$ using a factor of $M$ less compute:
+Train an old recipe and a new one at several budgets, and draw their loss against compute. Pick a loss. If the old recipe needs $10^{21}$ FLOPs to reach it and the new one $2.5 \times 10^{20}$, the new recipe has a multiplier of 4 at that loss.
 
-$$
-L_{\text{new}}(C) \approx L_{\text{base}}(M \cdot C).
-$$
+```python
+def multiplier(base, new, loss):
+    """How many times less compute `new` needs for `loss`."""
+    return base.compute_for(loss) / new.compute_for(loss)
+```
 
-Under a power-law scaling curve $L(C) = E + A C^{-\alpha}$ with irreducible entropy floor $E$, a compute multiplier shifts the entire loss curve horizontally to the left in log-compute space by $\log M$:
+With compute on a logarithmic axis, a multiplier is a horizontal distance: the new curve is the old one moved $\log M$ to the left. Compounding is the addition of distances. Three moves of $\log 2$ make $\log 8$.
 
-$$
-L_{\text{new}}(C) = E + A (M \cdot C)^{-\alpha}.
-$$
+## Where it is measured matters
 
-Two properties emphasized by @mccandlish2026safeguards make compute multipliers unusually consequential:
+"This change is worth 2×" hides an assumption: that the distance is the same at every loss. Whether it is depends on what the change does to the curve.
 
-- **Multiplicative compounding.** An improvement that halves the compute needed to reach a target loss gives $M = 2\times$; three roughly independent $2\times$ multipliers compose to $8\times$.
-- **Cheap small-scale discovery.** Unlike frontier GPU clusters, algorithmic multipliers are ideas that often surface in small-scale runs and then transfer across orders of magnitude in compute.
-
-That second property explains why Anthropic's December 2026 restriction explicitly spans pretraining research *at all model sizes* across data, tokenizers, architectures, optimizers, and scaling.
-
-## An approximate factorization hypothesis for pretraining search
-
-At first glance, optimizing LLM pretraining appears hopelessly combinatorial. A pretraining recipe lives in a large joint design space:
+Scaling studies describe the loss of well-tuned runs, approximately, as a power law in compute that levels off at a floor [@hoffmann2022chinchilla]:
 
 $$
-\mathcal{R} = (\text{Data},\; \text{Tokenizer},\; \text{Architecture},\; \text{Optimizer},\; \text{Scaling / Schedule}).
+L(C) = E + A\,C^{-\alpha}.
 $$
 
-Joint grid search or architecture search over $\mathcal{R}$ at scale is infeasible. Even moderate ablations become prohibitively expensive if every change to the tokenizer, architecture, or optimizer forces re-tuning the rest of the pipeline from scratch.
+The compute needed for a loss $L$ is then $C(L) = \bigl(A / (L - E)\bigr)^{1/\alpha}$, and the multiplier is the ratio of two such numbers. If a change lowers only $A$, the ratio is $(A/A')^{1/\alpha}$ at every loss: the whole curve moves. If it lowers the floor $E$ or changes the slope $\alpha$, the ratio depends on $L$, and so on the size of the run that measured it.
 
-This motivates a concrete working hypothesis for why compute multipliers are operationally discoverable at small scale:
+Take an old recipe with $E = 1.7$, $A = 1.3$ and $\alpha = 0.1$, counting compute in units of $10^{18}$ FLOPs, the size of a cheap experiment. Here are three changes that are each worth exactly 2× at that size.
 
-> **Approximate Factorization Hypothesis.** Under a clean held-out loss metric and scale-transferable parameterizations such as $\mu$P [@yang2022mup], the total effective compute multiplier of a pretraining recipe approximately factorizes across its core axes:
->
-> $$
-> M(\mathcal{R}) \approx M_{\text{data}} \cdot M_{\text{tok}} \cdot M_{\text{arch}} \cdot M_{\text{opt}} \cdot M_{\text{scale}} \cdot (1 + \epsilon_{\text{interact}}).
-> $$
->
-> Whenever the cross-axis interaction term $\epsilon_{\text{interact}}$ is small or predictable, the search space can be **decoupled**: researchers can run independent—or parallel—small-scale searches along each axis, measure clean local compute multipliers on small proxies, and compose the winning choices at larger scale.
+<Table caption="Multiplier at three budgets for three changes that are each worth 2× at 10¹⁸ FLOPs. An illustration: the old recipe reaches a loss of 3.00 at 10¹⁸ FLOPs, 2.35 at 10²¹ and 2.03 at 10²⁴.">
 
-The five areas singled out by Anthropic map directly onto the five factors in this decomposition (see also our earlier notes on [$\mu$P hyperparameter transfer](/posts/mup/)).
-
-<Table caption="The five pretraining axes as factors of an effective compute multiplier, and where small-scale separability tends to hold or break.">
-
-| Pretraining axis | What it optimizes | Small-scale proxy behavior and coupling risks |
-| :--- | :--- | :--- |
-| **Pretraining data** | Information density, filtering, mixture weights, curriculum | Often the largest single source of gain—open empirical decompositions report over $3\times$ more 2019–2025 efficiency gain from data than from model recipes [@dwarkesh2026data]—but hard to compare via raw loss when evaluation distributions shift. |
-| **Tokenizer** | Compression ratio (bytes/token), fertility, semantic alignment | Directly shifts bits-per-byte and effective sequence length, yet couples strongly with vocabulary-size scaling and corpus domain. |
-| **Architecture** | Attention variants, sparse MoE routing, residual pathways, depth/width | Produces clean horizontal shifts in iso-FLOP loss curves on a fixed corpus, though some gains only emerge at wider hidden dimensions or longer contexts. |
-| **Optimizer** | Curvature conditioning and update geometry (e.g., AdamW vs. orthogonalized updates) | Can yield steady compute multipliers across scale once paired with proper width and depth scaling rules, while interacting with normalization and initialization. |
-| **Scaling and schedule** | $N/D$ allocation, learning-rate warmup/decay, batch-size schedules | Directly shifts the compute-optimal frontier without altering model expressivity, though optimal $N/D$ ratios depend on data quality. |
+| The change | 10¹⁸ FLOPs | 10²¹ | 10²⁴ |
+|:--|--:|--:|--:|
+| Moves the whole curve | 2.0 | 2.0 | 2.0 |
+| Lowers the floor | 2.0 | 4.2 | 22 |
+| Starts lower, falls more slowly | 2.0 | 1.4 | 1.0 |
 
 </Table>
 
-Exact independence is an idealization. Optimizer geometry interacts with architectural normalization; tokenizer fertility alters effective token budgets; data quality shifts compute-optimal token-to-parameter ratios. Distinguishing which axes separate cleanly at small scale from which carry a large $\epsilon_{\text{interact}}$ is the difference between reliable scaling science and wasted compute.
+The cheap experiment cannot tell the three apart. A change that lowers the floor looks modest far from the floor and grows as runs get larger. A change with a head start and a flatter slope fades, and beyond some size it costs more than it saves.
 
-## Mapping empirical compute multipliers from public checkpoints
+So finding a multiplier cheaply is half the work. The other half is to measure the same change at two or three budgets and see whether the distance stays put.
 
-Frontier labs track compute multipliers continuously on internal held-out suites (such as internal codebases). Outside those labs, however, there is still little unified empirical evidence showing how open pretraining recipes translate into real compute multipliers—and how cleanly those multipliers factorize across scales.
+## Do multipliers multiply?
 
-To test the factorization hypothesis directly, I am running an empirical study that mines publicly released pretraining checkpoints, open datasets, and their full loss and capability trajectories across model families and compute budgets. The study is organized around three questions:
+The hopeful version is a factorization. Split a recipe into its five parts, data, tokenizer, architecture, optimizer and scaling, and write its multiplier as a product:
 
-1. **Cross-checkpoint alignment.** Can heterogeneous open checkpoints—trained with different tokenizers, corpora, and architectures—be placed on a common, tokenizer-invariant compression metric (such as bits-per-byte on fixed held-out suites) to recover comparable compute-multiplier curves?
-2. **Isolating axis-level multipliers.** By comparing controlled open model families and intermediate checkpoints along their FLOP trajectories, how cleanly can we separate the contributions of data curation, architecture changes, optimizers, and schedules?
-3. **Small-to-large transfer and composition.** Which axis-level multipliers discovered in cheap, small-compute regimes survive and compound multiplicatively at larger scales, and where do cross-axis couplings break the factorized picture?
+$$
+M \approx M_{\text{data}}\, M_{\text{tok}}\, M_{\text{arch}}\, M_{\text{opt}}\, M_{\text{scale}} .
+$$
 
-If pretraining progress is increasingly governed by composable compute multipliers—and finding them is turning into a systematic search problem rather than one-off intuition—then an open empirical map of factorized compute multipliers is a practical foundation for independent scaling research. Concrete data, extracted curves, and empirical findings will follow in subsequent notes once the checkpoint-mining runs complete.
+A correction factor $(1 + \varepsilon)$ for interactions makes the formula exact, and also impossible to refute, since any number can be written that way. The form that can fail is a measurement on pairs:
 
-## Limitations and open questions
+```python
+def interaction(base, a, b, both, loss):
+    """1 if the gains of a and b multiply."""
+    m = lambda run: multiplier(base, run, loss)
+    return m(both) / (m(a) * m(b))
+```
 
-- **No empirical results reported yet.** This note frames the factorization hypothesis and experimental design; measurements from the public checkpoint-mining study are still in progress and will be reported separately.
-- **Held-out loss is not the whole story.** As @kaplan2026measuring notes, pretraining cross-entropy misses post-training RL gains and can be gamed if evaluation corpora leak or overfit.
-- **Tokenizer and corpus shifts confound comparisons.** Cross-family comparisons on public checkpoints require bits-per-byte evaluation on shared held-out text to avoid mistaking tokenization changes for genuine compute multipliers.
+A value near 1 means the two parts can be searched apart. A value below 1 means the changes overlap: part of what one buys, the other had already bought. A value above 1 means each makes the other worth more.
+
+## The one public test
+
+Dwarkesh Patel and Jerry Han took one model recipe and one training corpus from each year between 2019 and 2025, from GPT-2 to OLMo-2 and from OpenWebText to UltraFineWeb, and trained every recipe on every corpus [@patel2026data]. The runs went up to $10^{19}$ FLOPs, and multipliers were read off by matching scores on OLMES, a suite of mostly multiple-choice tests.
+
+Their headline is that data did more than models. At $10^{19}$ FLOPs, six years of better data were worth 12.0× and six years of better recipes 3.7×. For the question here, the yearly rates matter more.
+
+<Table caption="Compute multipliers per year, 2019 to 2025, from Patel and Han, with 95% intervals.">
+
+| What changed | Per year |
+|:--|--:|
+| The model recipe | 1.24× (1.19 to 1.29) |
+| The data | 1.51× (1.45 to 1.57) |
+| Both, if their multipliers multiplied | 1.87× |
+| Both, measured together | 1.57× (1.49 to 1.65) |
+
+</Table>
+
+The authors note that the joint figure was measured from the 2019 pair to the 2025 pair, not computed from the other two. The gap is larger than the uncertainty: even the lower ends of the two separate intervals multiply to 1.73, above the upper end of the joint one.
+
+So the interaction is about 0.84 a year, and the product overstates progress by about a fifth. That looks like a detail until it compounds. At these rates, six years make 43× by the product and 15× by the measurement, a factor of 2.9 apart.
+
+The same authors also fit their grid with a model in which the effects of data and recipe add up. At $3.16 \times 10^{18}$ FLOPs it explains 88% of the variation in scores, and they call the two kinds of gain "mostly independent". Both readings can stand. The regression asks whether scores at one budget add up, and the yearly rates ask whether savings in compute multiply. A score need not be a straight line in the logarithm of compute, so the first can roughly hold while the second misses by a fifth a year.
+
+## Five parts, five ways to measure
+
+A loss-based multiplier needs runs that are measured the same way. Each part of a recipe makes that harder in its own way.
+
+<Table caption="What a multiplier needs, part by part.">
+
+| Part | What it changes | What the measurement needs |
+|:--|:--|:--|
+| Data | What the model learns from | A held-out set that stays fixed. Loss depends on that choice, and data that resemble the held-out set look better. |
+| Tokenizer | What a token is | Loss per byte of text, not per token, since tokens from different tokenizers carry different amounts of text. |
+| Architecture | The function the model computes | Nothing new: the same data, the same tokens and the same loss. The easiest case. |
+| Optimizer | How the weights move | Settings tuned at each size. Good learning rates move with width unless the parametrization holds them still, as [μP](/posts/mup/) does. |
+| Scaling | How a budget is split between parameters and tokens | A budget to state it at. A rule for splitting compute is judged against the best split at each budget, so its multiplier changes with the budget. |
+
+</Table>
+
+## What I am measuring next
+
+I am testing the factorization on publicly released checkpoints. Three questions organize the work.
+
+1. Can checkpoints with different tokenizers and corpora be put on one scale, such as bits per byte on a fixed held-out set?
+2. How far do controlled model families, and the intermediate checkpoints they release, separate the contributions of data, architecture, optimizer and schedule?
+3. Which multipliers found at small budgets survive at larger ones, and for which pairs does the interaction fall below 1?
+
+Results will follow in a later note.
+
+## What this does not show
+
+- **No new measurements.** The evidence is one study, at up to $10^{19}$ FLOPs, on one benchmark suite. Its authors add that tokenizer changes were not covered, hyperparameters were tuned only lightly, most corpora come from the same Common Crawl, and better data may matter less for larger models.
+- **The table of three changes is an illustration** with chosen constants. It shows what can happen, not what does.
+- **Loss is a narrow measure.** Kaplan's caveats apply: it misses what reinforcement learning adds, and it is easy to game [@kaplan2026measuring].
+- **Estimates differ widely with method.** Ho and coauthors estimated that the compute needed to reach a given performance halved about every eight months, close to 3× a year [@ho2024algorithmic]. Patel and Han point out that their joint figure is well below that.
+
+The numbers in this note are computed in [check.py](https://github.com/MythosAd/MythosAd.github.io/blob/source/src/content/posts/compute-multipliers/check.py).
 
 ## References
 
