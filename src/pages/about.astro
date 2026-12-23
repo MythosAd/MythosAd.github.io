@@ -1,50 +1,170 @@
 ---
-import '../styles/home.css';
 import Base from '../layouts/Base.astro';
+import '../styles/home.css';
+import '../styles/about.css';
 import { SITE } from '../lib/site';
 
-const works = [
+const email = 'adammyhos@gmail.com';
+const linkedin = 'https://www.linkedin.com/in/chengcao-yang-3800ba288/';
+
+type Link = [label: string, href: string];
+type Entry = { years: string[]; title: string; org?: string; note?: string; points?: (string | [string, Link[]])[]; links?: Link[] };
+
+const experience: Entry[] = [
   {
-    year: '2026',
+    years: ['2024–now'],
+    title: 'Independent researcher',
+    points: [
+      'Pretraining on a fixed compute budget. I built the pipeline from scratch, with my own tokenizer, a Qwen3-style decoder and bits-per-byte evaluation on held-out code and web text, and use it to compare tokenizers, attention layouts and optimizer settings at equal compute.',
+      ['A training and RL system for one GPU, written mostly as hand-written cuda.tile kernels without PyTorch. Training and inference agree bit for bit, so on-policy RL needs no correction for mismatched numerics.', [['Code', 'https://github.com/MythosAd/ancora-cutile']]],
+      ['ANCORA, a self-play method in which one policy proposes formal specifications and solves them, with the Verus verifier as the only reward.', [['Paper', 'https://arxiv.org/abs/2604.27644'], ['Code', 'https://github.com/MythosAd/ANCORA']]],
+    ],
+  },
+  {
+    years: ['2018–2021', '2010–2017'],
+    title: 'Software engineer to senior architect',
+    org: 'China Construction Bank, Data Center · Wuhan',
+    points: [
+      'Architected a centralized operations platform that processes terabytes of structured and unstructured data.',
+      'Led the design of a high-availability service management system that runs across three data centers, and built the batch core of a system that keeps parameters consistent across the bank’s critical systems.',
+      'Led a team of twelve engineers, working in Java EE, Oracle, DB2, WebLogic, WebSphere, Tuxedo and z/OS.',
+    ],
+  },
+  {
+    years: ['2017'],
+    title: 'Senior engineer, computer vision',
+    org: 'ZTE (contract) · Wuhan',
+    points: [
+      'Built parts of a big-data platform, from access control to image and video preprocessing and real-time data exchange over message queues, and worked on a TensorFlow face-recognition model.',
+    ],
+  },
+  {
+    years: ['2006–2009'],
+    title: 'R&D chemist, active pharmaceutical ingredients',
+    org: 'Pharmaceutical manufacturer · Hubei',
+  },
+];
+
+const education: Entry[] = [
+  {
+    years: ['2021–2024'],
+    title: 'M.S., Computer Science and Technology',
+    org: 'Wuhan University',
+    note: 'Ranked first in the 2021 entrance examination; GPA rank 3 of 59; Outstanding Graduate Award. Thesis on GRAformer. Built a power forecasting system for State Grid, with PyTorch models behind a Java Spring service.',
+  },
+  {
+    years: ['2006'],
+    title: 'B.S., Biotechnology',
+    org: 'Hubei University',
+  },
+];
+
+const papers: Entry[] = [
+  {
+    years: ['2026'],
     title: 'ANCORA: Learning to Question via Manifold-Anchored Self-Play for Verifiable Reasoning',
-    note: 'One policy proposes formal specifications and solves them, with the Verus verifier as the only source of reward. arXiv preprint.',
+    note: 'Chengcao Yang. arXiv preprint 2604.27644.',
     links: [['Paper', 'https://arxiv.org/abs/2604.27644'], ['Code', 'https://github.com/MythosAd/ANCORA']],
   },
   {
-    year: '2026',
-    title: 'ANCORA on cuda.tile',
-    note: 'A Windows-first, single-GPU system for SFT and on-policy GRPO, built mostly from hand-written cuda.tile kernels, without PyTorch.',
-    links: [['Code', 'https://github.com/MythosAd/ancora-cutile']],
+    years: ['2025'],
+    title: 'Two Chinese patents on time-series forecasting',
+    note: 'Prediction with Fourier transforms and proxy self-attention, CN118051747B, granted 2025; and with gated self-attention, application CN117852577A. Co-inventor on both.',
   },
   {
-    year: '2024',
+    years: ['2024'],
     title: 'GRAformer: A gated residual attention transformer for multivariate time series forecasting',
-    note: 'Neurocomputing 581, 127466. With Yutian Wang, Bing Yang and Jun Chen.',
+    note: 'Chengcao Yang, Yutian Wang, Bing Yang and Jun Chen. Neurocomputing 581, 127466.',
     links: [['Paper', 'https://www.sciencedirect.com/science/article/abs/pii/S0925231224002376'], ['Code', 'https://github.com/MythosAd/GRAformer']],
   },
 ];
+
+const skills: [string, string][] = [
+  ['Training', 'Transformer and MoE decoders, tokenizers, AdamW, Muon and μP, mixed precision down to FP8, SFT, GRPO and RLVR'],
+  ['Systems', 'Python, PyTorch, verl and CUDA; Java EE, Oracle, DB2 and z/OS'],
+  ['Method', 'Preregistered ablations, equal-compute comparisons, Lean 4 and Verus'],
+  ['Languages', 'Chinese (native), English'],
+];
+
+const contact: Link[] = [
+  [email, `mailto:${email}`],
+  ['github.com/MythosAd', SITE.github],
+  ['LinkedIn', linkedin],
+];
 ---
-<Base title={`About | ${SITE.name}`} description="Chengcao Yang is an independent researcher working on reinforcement learning for language models.">
+<Base title={`About | ${SITE.name}`} description="Chengcao Yang is an independent researcher working on how language models are trained, from pretraining to reinforcement learning. CV, papers and contact.">
   <div class="page">
-    <h1 class="statement">I study how language models learn from tasks they set themselves.</h1>
+    <header class="cv-head">
+      <h1>{SITE.name}</h1>
+      <p>United States · <a href={`mailto:${email}`}>{email}</a> · <a href={SITE.github}>github.com/MythosAd</a> · <a href={linkedin}>LinkedIn</a> · <a href="https://mythosad.github.io">mythosad.github.io</a></p>
+    </header>
+    <h1 class="statement">I study how language models learn, from pretraining to tasks they set themselves.</h1>
     <div class="about">
-      <h2>About</h2>
+      <h2><span class="web-only">About</span><span class="print-only">Summary</span></h2>
       <div class="lede">
-        <p>I’m Chengcao Yang (杨诚操), an independent researcher working on reinforcement learning for language models: how tasks are generated, how rewards are shaped, and what lets a model keep improving once the human-written data runs out.</p>
-        <p>This site holds derivations, paper notes and technical reports. Where an article computes something, the program that does it is linked at the end, and corrections are welcome. You can reach me through <a href={SITE.github}>GitHub</a>.</p>
+        <p>I’m Chengcao Yang (杨诚操), an independent researcher, now living in the United States. I work on how language models are trained: which pretraining recipes give more for the same compute, and what lets a model keep improving once the human-written data runs out.</p>
+        <p>I came to this through engineering. After a degree in biotechnology and three years in pharmaceutical R&amp;D, I taught myself to program and spent ten years at China Construction Bank’s data center, building core systems in Java and rising to senior architect. In 2021 I went back to university for a master’s in computer science, and since graduating in 2024 I have worked on language models independently. I’m now applying to PhD and master’s programs in machine learning, and I’m open to research engineer roles in pretraining.</p>
+        <p class="web-only">This site holds derivations, paper notes and technical reports. Where an article computes something, the program that does it is linked at the end, and corrections are welcome.</p>
       </div>
-      <h2>Selected work</h2>
+
+      <h2>Education</h2>
       <ul class="works">
-        {works.map((w) => (
+        {education.map((e) => (
           <li>
-            <span class="yr">{w.year}</span>
+            <span class="yr">{e.years.map((y) => <span>{y}</span>)}</span>
             <div>
-              <b>{w.title}</b>
-              <p>{w.note}</p>
-              <span class="links">{w.links.map(([label, href]) => <a href={href}>{label}</a>)}</span>
+              <b>{e.title}</b>
+              {e.org && <span class="org">{e.org}</span>}
+              {e.note && <p>{e.note}</p>}
             </div>
           </li>
         ))}
+      </ul>
+
+      <h2>Experience</h2>
+      <ul class="works">
+        {experience.map((e) => (
+          <li>
+            <span class="yr">{e.years.map((y) => <span>{y}</span>)}</span>
+            <div>
+              <b>{e.title}</b>
+              {e.org && <span class="org">{e.org}</span>}
+              {e.points && (
+                <ul class="pts">
+                  {e.points.map((p) => typeof p === 'string'
+                    ? <li>{p}</li>
+                    : <li>{p[0]} <span class="inline-links">{p[1].map(([label, href]) => <a href={href}>{label}</a>)}</span></li>)}
+                </ul>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <h2>Publications</h2>
+      <ul class="works">
+        {papers.map((w) => (
+          <li>
+            <span class="yr">{w.years.map((y) => <span>{y}</span>)}</span>
+            <div>
+              <b>{w.title}</b>
+              {w.note && <p>{w.note}</p>}
+              {w.links && <span class="links">{w.links.map(([label, href]) => <a href={href}>{label}</a>)}</span>}
+            </div>
+          </li>
+        ))}
+      </ul>
+
+      <h2>Skills</h2>
+      <dl class="skills">
+        {skills.map(([k, v]) => (
+          <div><dt>{k}</dt><dd>{v}</dd></div>
+        ))}
+      </dl>
+
+      <h2 class="web-only">Contact</h2>
+      <ul class="contact web-only">
+        {contact.map(([label, href]) => <li><a href={href}>{label}</a></li>)}
       </ul>
     </div>
   </div>

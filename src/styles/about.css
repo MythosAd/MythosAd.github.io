@@ -1,0 +1,66 @@
+/* About page: the CV, in the same report style as the rest of the site.
+   The print rules turn the page into a two-page Letter CV. */
+
+.cv-head, .print-only { display: none; }
+
+.works > li { grid-template-columns: 92px minmax(0, 1fr); }
+.works .yr span { display: block; }
+.works .org { display: block; margin-top: 2px; font-size: 15px; line-height: 1.5; color: var(--ink-2); }
+.works .pts { list-style: disc; margin-top: 10px; padding-left: 1.1em; font-size: 15px; line-height: 1.55; color: var(--ink-2); text-wrap: pretty; }
+.works .pts li + li { margin-top: 6px; }
+.works .pts li::marker { color: var(--rule-2); }
+.inline-links { display: inline-flex; gap: 14px; margin-left: 6px; color: var(--ink); }
+.inline-links a, .contact a { text-underline-offset: 3px; text-decoration-color: var(--rule-2); }
+
+.skills { border-top: 1px solid var(--ink); }
+.skills div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 4px 12px; padding-block: 15px 16px; border-bottom: 1px solid var(--rule); font-size: 15px; line-height: 1.55; }
+.skills dt { font-weight: 700; }
+.skills dd { color: var(--ink-2); text-wrap: pretty; }
+
+.contact { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 32px; padding-top: 18px; border-top: 1px solid var(--ink); font: 400 20px/1.5 var(--serif); }
+
+.works > li:last-child, .skills div:last-child { border-bottom: 0; }
+
+/* One column: the heading's rule is enough, so the lists lose their own. */
+@media screen and (max-width: 860px) {
+  .works, .skills, .contact { border-top: 0; }
+  .works > li:first-child, .skills div:first-child { padding-top: 4px; }
+  .contact { padding-top: 0; }
+}
+@media screen and (max-width: 620px) {
+  .works > li, .skills div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .works .yr { display: flex; flex-wrap: wrap; column-gap: .4em; }
+  .works .yr span + span::before { content: '·'; margin-right: .4em; }
+}
+
+@media print {
+  @page { size: letter; margin: 0.5in 0.6in 0.55in; }
+  html, body { background: #fff; }
+  .site-head, .site-foot, .skip, .statement, .web-only { display: none !important; }
+  .page { max-width: none; padding: 0; }
+  a { text-decoration: none; }
+
+  .cv-head { display: block; padding-bottom: 11pt; margin-bottom: 4pt; }
+  .cv-head h1 { font-size: 22pt; line-height: 1.1; letter-spacing: -.02em; }
+  .cv-head p { margin-top: 5pt; font-size: 9pt; color: var(--ink-2); }
+  .cv-head a { color: inherit; }
+  .print-only { display: inline; }
+
+  .about { grid-template-columns: 1.05in minmax(0, 1fr); gap: 16pt 0.25in; margin-top: 0; }
+  .about h2, .about h2:not(:first-child) { margin-top: 0; padding-top: 5pt; font-size: 10.5pt; break-after: avoid; }
+  .about .lede { padding-top: 4pt; font-size: 10pt; line-height: 1.5; }
+  .about .lede p + p { margin-top: .55em; }
+
+  .works > li { grid-template-columns: 0.8in minmax(0, 1fr); gap: 2pt 8pt; padding-block: 6pt 7pt; break-inside: avoid; }
+  .works .yr { font-size: 8.5pt; line-height: 1.75; }
+  .works b { font-size: 10pt; line-height: 1.35; }
+  .works .org { margin-top: 1pt; font-size: 9pt; }
+  .works p, .works .pts { font-size: 9pt; line-height: 1.45; }
+  .works p { margin-top: 3pt; }
+  .works .pts { margin-top: 4pt; }
+  .works .pts li + li { margin-top: 2.5pt; }
+  .works .links { margin-top: 3pt; gap: 12pt; font-size: 9pt; }
+  .inline-links { gap: 8pt; margin-left: 3pt; }
+
+  .skills div { grid-template-columns: 0.8in minmax(0, 1fr); gap: 2pt 8pt; padding-block: 5pt 6pt; font-size: 9pt; line-height: 1.45; }
+}

@@ -47,7 +47,7 @@
 .about .lede p + p { margin-top: 1em; }
 .about .lede a { text-decoration-color: var(--rule-2); text-underline-offset: 3px; }
 .works { list-style: none; border-top: 1px solid var(--ink); }
-.works li { display: grid; grid-template-columns: 74px 1fr; gap: 4px 12px; padding-block: 20px 22px; border-bottom: 1px solid var(--rule); }
+.works > li { display: grid; grid-template-columns: 74px 1fr; gap: 4px 12px; padding-block: 20px 22px; border-bottom: 1px solid var(--rule); }
 .works .yr { color: var(--ink-2); font-size: 15px; line-height: 1.75; font-variant-numeric: tabular-nums; }
 .works b { display: block; font-size: 18px; line-height: 1.38; text-wrap: pretty; }
 .works p { margin-top: 6px; font-size: 15px; line-height: 1.55; color: var(--ink-2); }
